@@ -65,7 +65,3 @@ The app is built with React, TypeScript, Vite, and Tailwind CSS. Tool URLs use t
 ## Production build
 
 Run `npm run build` to generate the static site in `dist/`. When deploying to a static host, configure it to serve `index.html` as the fallback for `/tools/*` routes so direct links and page refreshes work.
-
-## License
-
-No project license has been specified yet. Add a `LICENSE` file before permitting reuse or redistribution.
