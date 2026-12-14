@@ -38,6 +38,7 @@ interface HomeDashboardProps {
   onDroppedPayload: (file: File) => void;
   onClearDroppedPayload: () => void;
   onOpenSearch: () => void;
+  onSelectCategory: (categoryId: string) => void;
   onSelectTool: (slug: string, withDroppedFile?: boolean) => void;
   onToggleFavorite: (slug: string) => void;
   onClearRecent: () => void;
@@ -51,6 +52,7 @@ export function HomeDashboard({
   onDroppedPayload,
   onClearDroppedPayload,
   onOpenSearch,
+  onSelectCategory,
   onSelectTool,
   onToggleFavorite,
   onClearRecent,
@@ -58,7 +60,6 @@ export function HomeDashboard({
   const copy = UI_COPY[lang];
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
-  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({});
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [showStudentProjectNotice, setShowStudentProjectNotice] = useState(() => {
     try {
@@ -436,10 +437,11 @@ export function HomeDashboard({
           {CATEGORIES.map((cat) => {
             const count = getToolsByCategory(cat.id).length;
             return (
-              <a
+              <button
                 key={cat.id}
-                href={`#sec-${cat.id}`}
-                className="group rounded-2xl border border-jk-subtle bg-jk-surface p-5 hover:border-jk-brand/70 transition-all flex flex-col justify-between gap-4"
+                type="button"
+                onClick={() => onSelectCategory(cat.id)}
+                className="group rounded-2xl border border-jk-subtle bg-jk-surface p-5 text-left transition-all flex flex-col justify-between gap-4 hover:border-jk-brand/70"
               >
                 <div className="flex items-center justify-between gap-3">
                   <span className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${getCategoryTint(cat.id)}`}>
@@ -457,112 +459,11 @@ export function HomeDashboard({
                     {cat.desc[lang]}
                   </p>
                 </div>
-              </a>
+              </button>
             );
           })}
         </div>
       </section>
-
-      {/* All 13 Category Sections */}
-      <div className="space-y-14">
-        {CATEGORIES.map((cat) => {
-          const catTools = getToolsByCategory(cat.id);
-          const isExpanded = Boolean(expandedSections[cat.id]);
-          const visibleTools = isExpanded ? catTools : catTools.slice(0, 6);
-
-          return (
-            <section
-              key={cat.id}
-              id={`sec-${cat.id}`}
-              aria-labelledby={`heading-${cat.id}`}
-              className="scroll-mt-20 pt-8 border-t border-jk-subtle/80 space-y-6"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                <div className="flex items-start gap-3.5">
-                  <div>
-                    <h2 id={`heading-${cat.id}`} className="font-display text-2xl font-bold text-jk-primary tracking-tight">
-                      {cat.name[lang]}
-                    </h2>
-                    <p className="text-sm text-jk-secondary dark:text-jk-muted mt-0.5">
-                      {cat.desc[lang]}
-                    </p>
-                  </div>
-                </div>
-                <span className="text-xs font-mono tabular-nums text-jk-muted shrink-0">
-                  {catTools.length} {copy.statTools.toLowerCase()}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {visibleTools.map((tool) => {
-                  const isFav = favoriteSlugs.includes(tool.slug);
-                  return (
-                    <div
-                      key={tool.slug}
-                      className="group relative cursor-pointer rounded-2xl border border-jk-subtle bg-jk-surface p-5 hover:border-jk-brand/70 focus-within:border-jk-brand/70 transition-colors flex flex-col justify-between gap-4"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onSelectTool(tool.slug)}
-                        aria-label={`${copy.openTool}: ${tool.title[lang]}`}
-                        className="absolute inset-0 z-0 rounded-2xl"
-                      />
-                      <div className="relative z-10 space-y-2 pointer-events-none">
-                        <div className="flex items-start justify-between gap-2">
-                          <h3 className="font-display text-base font-bold text-jk-primary group-hover:text-jk-brand dark:group-hover:text-jk-brand transition-colors">
-                            {tool.title[lang]}
-                          </h3>
-                          <button
-                            type="button"
-                            onClick={() => onToggleFavorite(tool.slug)}
-                            aria-label={`${isFav ? copy.favoriteRemove : copy.favoriteAdd}: ${tool.title[lang]}`}
-                            className={`relative z-20 pointer-events-auto p-2 -m-1 rounded-md transition-colors shrink-0 ${
-                              isFav
-                                ? 'text-jk-brand'
-                                : 'text-jk-muted dark:text-jk-secondary hover:text-jk-muted dark:hover:text-jk-muted'
-                            }`}
-                          >
-                            <Star className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`} />
-                          </button>
-                        </div>
-                        <p className="text-sm text-jk-secondary dark:text-jk-muted leading-relaxed">
-                          {tool.desc[lang]}
-                        </p>
-                      </div>
-
-                      <div className="relative z-10 pointer-events-none pt-2 border-t border-jk-subtle dark:border-jk-subtle/80 flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-jk-brand">
-                          <span>{copy.openTool}</span>
-                          <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {catTools.length > 6 && (
-                <div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedSections((prev) => ({ ...prev, [cat.id]: !prev[cat.id] }))
-                    }
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-jk-subtle dark:border-jk-control bg-jk-surface text-xs font-semibold text-jk-secondary dark:text-jk-muted hover:bg-jk-surface-subtle dark:hover:bg-jk-surface-subtle transition-colors"
-                  >
-                    <span>
-                      {isExpanded
-                        ? copy.showLess
-                        : `${copy.showAllPrefix} ${catTools.length} ${cat.name[lang]}`}
-                    </span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-            </section>
-          );
-        })}
-      </div>
 
       {/* Overview */}
       <section id="about" aria-labelledby="about-heading" className="scroll-mt-20 pt-10 border-t border-jk-subtle space-y-6">
@@ -740,13 +641,14 @@ export function HomeDashboard({
         </div>
         <nav aria-label={tr(lang, 'Footer categories', '页脚分类导航')} className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-jk-muted">
           {CATEGORIES.map((cat) => (
-            <a
+            <button
               key={cat.id}
-              href={`#sec-${cat.id}`}
+              type="button"
+              onClick={() => onSelectCategory(cat.id)}
               className="hover:text-jk-primary dark:hover:text-jk-primary transition-colors whitespace-nowrap"
             >
               {cat.name[lang]}
-            </a>
+            </button>
           ))}
         </nav>
       </footer>

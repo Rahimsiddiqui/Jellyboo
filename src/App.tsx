@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowUpRight, FileCheck2, Upload, X } from "lucide-react";
 import {
   HomeDashboard,
   type DroppedFilePayload,
 } from "./components/HomeDashboard";
+import { CategoryToolsPage } from "./components/CategoryToolsPage";
 import { SearchModal } from "./components/SearchModal";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
-import { getToolBySlug, type Lang, type ToolMeta } from "./data/catalog";
+import {
+  getCategoryById,
+  getToolBySlug,
+  type Lang,
+  type ToolMeta,
+} from "./data/catalog";
 import { tr, UI_COPY } from "./data/i18n";
 import { ToolRouter } from "./tools/ToolRouter";
 import {
@@ -55,14 +62,27 @@ function readStoredArray(key: string, legacyKey: string): string[] {
   }
 }
 
-function getSlugFromLocation(): { slug: string | null; invalidSlug: string | null } {
+function getLocationFromPath(): {
+  slug: string | null;
+  categoryId: string | null;
+  invalidPath: string | null;
+} {
   const path = window.location.pathname.replace(/\/+$/, "");
+  const categoryMatch = path.match(/^\/tools\/category\/([^/]+)$/);
+  if (categoryMatch) {
+    const categoryId = categoryMatch[1];
+    if (getCategoryById(categoryId)) {
+      return { slug: null, categoryId, invalidPath: null };
+    }
+    return { slug: null, categoryId: null, invalidPath: path };
+  }
+
   if (path.startsWith("/tools/")) {
     const slug = path.slice("/tools/".length);
-    if (getToolBySlug(slug)) return { slug, invalidSlug: null };
-    return { slug: null, invalidSlug: slug || null };
+    if (getToolBySlug(slug)) return { slug, categoryId: null, invalidPath: null };
+    return { slug: null, categoryId: null, invalidPath: path };
   }
-  return { slug: null, invalidSlug: null };
+  return { slug: null, categoryId: null, invalidPath: null };
 }
 
 function isTextKind(kind: string, ext?: string): boolean {
@@ -152,13 +172,17 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [globalDragging, setGlobalDragging] = useState(false);
 
-  const initialLocation = getSlugFromLocation();
+  const initialLocation = getLocationFromPath();
   const [activeToolSlug, setActiveToolSlug] = useState<string | null>(
     () => initialLocation.slug,
   );
-  const [invalidToolSlug, setInvalidToolSlug] = useState<string | null>(
-    () => initialLocation.invalidSlug,
+  const [activeCategoryId, setActiveCategoryId] = useState<string | null>(
+    () => initialLocation.categoryId,
   );
+  const [invalidPath, setInvalidPath] = useState<string | null>(
+    () => initialLocation.invalidPath,
+  );
+  const [routeTransitionMinHeight, setRouteTransitionMinHeight] = useState<number | null>(null);
   const [recentSlugs, setRecentSlugs] = useState<string[]>(() =>
     readStoredArray(STORAGE_RECENT, LEGACY_STORAGE_RECENT),
   );
@@ -180,6 +204,8 @@ export default function App() {
 
   const globalFileInputRef = useRef<HTMLInputElement>(null);
   const dragDepthRef = useRef(0);
+  const pendingRouteScrollRef = useRef<{ targetId: string | null; smooth: boolean } | null>(null);
+  const reduceMotion = useReducedMotion();
   const copy = UI_COPY[lang];
 
   // Track online / offline status
@@ -230,9 +256,10 @@ export default function App() {
   // Sync browser back/forward navigation
   useEffect(() => {
     const onPopState = () => {
-      const loc = getSlugFromLocation();
+      const loc = getLocationFromPath();
       setActiveToolSlug(loc.slug);
-      setInvalidToolSlug(loc.invalidSlug);
+      setActiveCategoryId(loc.categoryId);
+      setInvalidPath(loc.invalidPath);
       setActiveInitialFile(null);
       setActiveInitialText(undefined);
       setIncomingBanner(null);
@@ -310,8 +337,16 @@ export default function App() {
   }, []);
 
   const navigateHome = useCallback((sectionId?: string) => {
+    const routeChanges = Boolean(activeToolSlug || activeCategoryId);
+    setRouteTransitionMinHeight(
+      routeChanges && window.scrollY > 0 ? document.documentElement.scrollHeight : null,
+    );
+    pendingRouteScrollRef.current = routeChanges
+      ? { targetId: sectionId ?? null, smooth: Boolean(sectionId) }
+      : null;
     setActiveToolSlug(null);
-    setInvalidToolSlug(null);
+    setActiveCategoryId(null);
+    setInvalidPath(null);
     setActiveInitialFile(null);
     setActiveInitialText(undefined);
     setIncomingBanner(null);
@@ -321,22 +356,56 @@ export default function App() {
       window.location.hash !== (sectionId ? `#${sectionId}` : "")
     ) {
       window.history.pushState({}, "", targetUrl);
+      if (sectionId) {
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      }
     }
-    if (sectionId) {
-      setTimeout(() => {
-        document
-          .getElementById(sectionId)
-          ?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 40);
-    } else {
+
+    if (!routeChanges) {
+      if (sectionId) {
+        setTimeout(() => {
+          document
+            .getElementById(sectionId)
+            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 40);
+      } else {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    }
+  }, [activeToolSlug, activeCategoryId]);
+
+  const navigateCategory = useCallback((categoryId: string) => {
+    if (!getCategoryById(categoryId)) return;
+    const routeChanges = activeToolSlug !== null || activeCategoryId !== categoryId;
+    setRouteTransitionMinHeight(
+      routeChanges && window.scrollY > 0 ? document.documentElement.scrollHeight : null,
+    );
+    pendingRouteScrollRef.current = routeChanges
+      ? { targetId: null, smooth: false }
+      : null;
+    setActiveToolSlug(null);
+    setActiveCategoryId(categoryId);
+    setInvalidPath(null);
+    setActiveInitialFile(null);
+    setActiveInitialText(undefined);
+    setIncomingBanner(null);
+    const nextPath = `/tools/category/${categoryId}`;
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, "", nextPath);
+    }
+    if (!routeChanges) {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
-  }, []);
+  }, [activeToolSlug, activeCategoryId]);
 
   const selectTool = useCallback(
     async (slug: string, withDroppedFile = false, explicitPayload?: DroppedFilePayload) => {
       const tool = getToolBySlug(slug);
       if (!tool) return;
+      const routeChanges = activeToolSlug !== slug;
+      setRouteTransitionMinHeight(
+        routeChanges && window.scrollY > 0 ? document.documentElement.scrollHeight : null,
+      );
 
       const sourcePayload = explicitPayload ?? droppedPayload;
       let nextFile: File | null = null;
@@ -362,7 +431,8 @@ export default function App() {
         }
       }
 
-      setInvalidToolSlug(null);
+      setInvalidPath(null);
+      setActiveCategoryId(null);
       setIncomingBanner(null);
       setActiveInitialFile(nextFile);
       setActiveInitialText(nextText);
@@ -374,9 +444,14 @@ export default function App() {
       if (window.location.pathname !== nextPath) {
         window.history.pushState({}, "", nextPath);
       }
-      window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+      pendingRouteScrollRef.current = routeChanges
+        ? { targetId: null, smooth: false }
+        : null;
+      if (!routeChanges) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     },
-    [droppedPayload, recordRecent],
+    [activeToolSlug, droppedPayload, recordRecent],
   );
 
   const handleIncomingFile = useCallback(
@@ -521,18 +596,23 @@ export default function App() {
   }, [activeToolSlug, handleIncomingFile]);
 
   const activeTool = activeToolSlug ? getToolBySlug(activeToolSlug) : undefined;
+  const activeCategory = activeCategoryId
+    ? getCategoryById(activeCategoryId)
+    : undefined;
 
   // Dynamic browser tab title
   useEffect(() => {
     if (activeTool) {
       document.title = `${activeTool.title[lang]} — Jellyboo`;
+    } else if (activeCategory) {
+      document.title = `${activeCategory.name[lang]} — Jellyboo`;
     } else {
       document.title =
         lang === "zh"
           ? "Jellyboo — 本地浏览器工具台，零上传"
           : "Jellyboo — Local Browser Tools, Zero Upload";
     }
-  }, [activeTool, lang]);
+  }, [activeTool, activeCategory, lang]);
 
   return (
     <div className="min-h-screen flex bg-jk-canvas text-jk-primary">
@@ -589,6 +669,7 @@ export default function App() {
         collapsed={sidebarCollapsed}
         mobileOpen={mobileMenuOpen}
         activeToolSlug={activeToolSlug}
+        activeCategoryId={activeCategoryId}
         recentCount={recentSlugs.length}
         favoritesCount={favoriteSlugs.length}
         onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
@@ -596,6 +677,7 @@ export default function App() {
         onToggleTheme={() => setDark((d) => !d)}
         onOpenSearch={() => setSearchOpen(true)}
         onNavigateHome={navigateHome}
+        onNavigateCategory={navigateCategory}
         onSelectTool={(slug) => selectTool(slug)}
       />
 
@@ -605,6 +687,7 @@ export default function App() {
           dark={dark}
           online={online}
           activeToolSlug={activeToolSlug}
+          activeCategoryId={activeCategoryId}
           isFavorite={
             activeToolSlug ? favoriteSlugs.includes(activeToolSlug) : false
           }
@@ -614,10 +697,11 @@ export default function App() {
           onOpenFilePicker={() => globalFileInputRef.current?.click()}
           onToggleFavorite={toggleFavorite}
           onNavigateHome={navigateHome}
+          onNavigateCategory={navigateCategory}
           onSelectTool={(slug) => selectTool(slug)}
         />
 
-        {invalidToolSlug && !activeTool && (
+        {invalidPath && !activeTool && !activeCategory && (
           <div className="no-print max-w-[1240px] w-full mx-auto px-4 sm:px-8 pt-4">
             <div
               role="status"
@@ -625,13 +709,13 @@ export default function App() {
             >
               <span>
                 {lang === "zh"
-                  ? `未找到工具 “${invalidToolSlug}”，已为您显示工作台首页。`
-                  : `Tool "${invalidToolSlug}" was not found. Showing the workspace home.`}
+                  ? `未找到页面 “${invalidPath}”，已为您显示工作台首页。`
+                  : `Page "${invalidPath}" was not found. Showing the workspace home.`}
               </span>
               <button
                 type="button"
                 onClick={() => {
-                  setInvalidToolSlug(null);
+                  setInvalidPath(null);
                   if (window.location.pathname !== "/") {
                     window.history.replaceState({}, "", "/");
                   }
@@ -714,28 +798,73 @@ export default function App() {
         )}
 
         <main id="main-content" className="flex-1 min-w-0" tabIndex={-1}>
-          {activeTool ? (
-            <ToolRouter
-              key={`${activeTool.slug}-${toolMountNonce}`}
-              tool={activeTool}
-              lang={lang}
-              initialFile={activeInitialFile}
-              initialText={activeInitialText}
-            />
-          ) : (
-            <HomeDashboard
-              lang={lang}
-              recentSlugs={recentSlugs}
-              favoriteSlugs={favoriteSlugs}
-              droppedPayload={droppedPayload}
-              onDroppedPayload={(f) => void handleIncomingFile(f, false)}
-              onClearDroppedPayload={() => setDroppedPayload(null)}
-              onOpenSearch={() => setSearchOpen(true)}
-              onSelectTool={selectTool}
-              onToggleFavorite={toggleFavorite}
-              onClearRecent={clearRecent}
-            />
-          )}
+          <AnimatePresence
+            mode="wait"
+            initial={false}
+            onExitComplete={() => {
+              const pendingScroll = pendingRouteScrollRef.current;
+              if (!pendingScroll) return;
+              pendingRouteScrollRef.current = null;
+              requestAnimationFrame(() => {
+                if (pendingScroll.targetId) {
+                  document.getElementById(pendingScroll.targetId)?.scrollIntoView({
+                    behavior: pendingScroll.smooth && !reduceMotion ? "smooth" : "auto",
+                    block: "start",
+                  });
+                } else {
+                  window.scrollTo(0, 0);
+                }
+                setRouteTransitionMinHeight(null);
+              });
+            }}
+          >
+            <motion.div
+              key={activeTool?.slug ?? (activeCategory ? `category-${activeCategory.id}` : "home")}
+              initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: reduceMotion ? 0 : -6 }}
+              transition={{ duration: reduceMotion ? 0 : 0.18, ease: "easeOut" }}
+              style={{
+                minHeight: routeTransitionMinHeight
+                  ? `${routeTransitionMinHeight}px`
+                  : undefined,
+              }}
+              className="min-h-full"
+            >
+              {activeTool ? (
+                <ToolRouter
+                  key={`${activeTool.slug}-${toolMountNonce}`}
+                  tool={activeTool}
+                  lang={lang}
+                  initialFile={activeInitialFile}
+                  initialText={activeInitialText}
+                />
+              ) : activeCategory ? (
+                <CategoryToolsPage
+                  categoryId={activeCategory.id}
+                  lang={lang}
+                  favoriteSlugs={favoriteSlugs}
+                  onNavigateHome={() => navigateHome()}
+                  onSelectTool={(slug) => void selectTool(slug)}
+                  onToggleFavorite={toggleFavorite}
+                />
+              ) : (
+                <HomeDashboard
+                  lang={lang}
+                  recentSlugs={recentSlugs}
+                  favoriteSlugs={favoriteSlugs}
+                  droppedPayload={droppedPayload}
+                  onDroppedPayload={(f) => void handleIncomingFile(f, false)}
+                  onClearDroppedPayload={() => setDroppedPayload(null)}
+                  onOpenSearch={() => setSearchOpen(true)}
+                  onSelectCategory={navigateCategory}
+                  onSelectTool={selectTool}
+                  onToggleFavorite={toggleFavorite}
+                  onClearRecent={clearRecent}
+                />
+              )}
+            </motion.div>
+          </AnimatePresence>
         </main>
       </div>
 

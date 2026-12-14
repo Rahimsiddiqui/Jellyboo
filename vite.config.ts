@@ -1,5 +1,6 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import {createHash} from 'node:crypto';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
@@ -25,6 +26,27 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+
+          const collectFiles = (directory: string): string[] =>
+            fs.readdirSync(directory, {withFileTypes: true}).flatMap((entry) => {
+              const entryPath = path.join(directory, entry.name);
+              return entry.isDirectory() ? collectFiles(entryPath) : [entryPath];
+            });
+          const precacheUrls = collectFiles(distDir)
+            .filter((file) => path.relative(distDir, file) !== 'sw.js')
+            .map((file) => `/${path.relative(distDir, file).split(path.sep).join('/')}`);
+          const buildId = createHash('sha256')
+            .update(JSON.stringify(precacheUrls))
+            .digest('hex')
+            .slice(0, 12);
+          const serviceWorkerTemplate = fs.readFileSync(
+            path.resolve(__dirname, 'public/sw.js'),
+            'utf8',
+          );
+          const serviceWorker = serviceWorkerTemplate
+            .replace('__BUILD_ID__', buildId)
+            .replace('__PRECACHE_URLS__', JSON.stringify(precacheUrls));
+          fs.writeFileSync(path.resolve(distDir, 'sw.js'), serviceWorker);
         },
       },
     ],

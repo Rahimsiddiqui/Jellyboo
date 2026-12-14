@@ -13,6 +13,7 @@ Jellyboo is a local-first workspace of browser tools for working with images, PD
 - **Career, business, and social:** build résumé and cover letter layouts, prepare quotes, invoices, and receipts, and format social posts.
 - **Files, utilities, security, and media:** inspect files, create and extract ZIP archives, convert units, generate QR codes and secure values, calculate checksums, inspect media, capture video frames, and trim audio.
 - **Local file routing:** drop a supported file onto the workspace to open a relevant tool.
+- **Offline-ready:** after the first successful online load, the production app caches its pages, tool modules, fonts, and PDF worker for offline use. Service workers require HTTPS, except on localhost.
 - **English and Chinese**, light and dark themes, recent tools, and favorites.
 - **Keyboard shortcuts:** `Ctrl/Cmd+K` opens search; `Ctrl/Cmd+O` opens a file.
 

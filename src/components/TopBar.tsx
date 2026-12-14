@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { FolderOpen, Layers, Menu, Moon, Star, Sun, WifiOff } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { getCategoryById, getToolBySlug, getToolsByCategory, type Lang } from '../data/catalog';
 import { tr, UI_COPY } from '../data/i18n';
 
@@ -8,6 +9,7 @@ interface TopBarProps {
   dark: boolean;
   online: boolean;
   activeToolSlug: string | null;
+  activeCategoryId: string | null;
   isFavorite: boolean;
   onToggleLang: (lang: Lang) => void;
   onToggleTheme: () => void;
@@ -15,6 +17,7 @@ interface TopBarProps {
   onOpenFilePicker: () => void;
   onToggleFavorite: (slug: string) => void;
   onNavigateHome: (sectionId?: string) => void;
+  onNavigateCategory: (categoryId: string) => void;
   onSelectTool: (slug: string) => void;
 }
 
@@ -23,6 +26,7 @@ export function TopBar({
   dark,
   online,
   activeToolSlug,
+  activeCategoryId,
   isFavorite,
   onToggleLang,
   onToggleTheme,
@@ -30,11 +34,17 @@ export function TopBar({
   onOpenFilePicker,
   onToggleFavorite,
   onNavigateHome,
+  onNavigateCategory,
   onSelectTool,
 }: TopBarProps) {
   const copy = UI_COPY[lang];
   const activeTool = activeToolSlug ? getToolBySlug(activeToolSlug) : undefined;
   const activeCat = activeTool ? getCategoryById(activeTool.category) : undefined;
+  const activeCategory = activeCategoryId
+    ? getCategoryById(activeCategoryId)
+    : undefined;
+  const reduceMotion = useReducedMotion();
+  const routeKey = activeTool?.slug ?? (activeCategory ? `category-${activeCategory.id}` : 'home');
   const relatedTools = activeTool
     ? getToolsByCategory(activeTool.category).filter((t) => t.slug !== activeTool.slug)
     : [];
@@ -69,6 +79,15 @@ export function TopBar({
           <Menu className="w-4 h-4" />
         </button>
 
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={routeKey}
+            initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: reduceMotion ? 0 : -6 }}
+            transition={{ duration: reduceMotion ? 0 : 0.18, ease: 'easeOut' }}
+            className="flex min-w-0 items-center"
+          >
         {activeTool && activeCat ? (
           <div className="flex items-center gap-2.5 min-w-0">
             <nav aria-label={tr(lang, 'Breadcrumb', '面包屑导航')} className="hidden sm:flex items-center gap-1.5 text-sm text-jk-muted shrink-0">
@@ -83,7 +102,7 @@ export function TopBar({
               <span aria-hidden="true">/</span>
               <button
                 type="button"
-                onClick={() => onNavigateHome(`sec-${activeCat.id}`)}
+                onClick={() => onNavigateCategory(activeCat.id)}
                 className="hover:text-jk-primary dark:hover:text-jk-primary transition-colors whitespace-nowrap"
               >
                 {activeCat.name[lang]}
@@ -138,6 +157,22 @@ export function TopBar({
               </div>
             )}
           </div>
+        ) : activeCategory ? (
+          <div className="flex items-center gap-2.5 min-w-0">
+            <nav aria-label={tr(lang, 'Breadcrumb', '面包屑导航')} className="hidden sm:flex items-center gap-1.5 text-sm text-jk-muted shrink-0">
+              <button
+                type="button"
+                onClick={() => onNavigateHome()}
+                className="hover:text-jk-primary dark:hover:text-jk-primary transition-colors whitespace-nowrap"
+              >
+                {copy.home}
+              </button>
+              <span aria-hidden="true">/</span>
+            </nav>
+            <h1 className="text-sm sm:text-base font-semibold text-jk-primary truncate">
+              {activeCategory.name[lang]}
+            </h1>
+          </div>
         ) : (
           <div className="flex items-center gap-2 text-sm text-jk-secondary dark:text-jk-muted min-w-0">
             <span className="font-medium text-jk-primary whitespace-nowrap">{copy.dashboard}</span>
@@ -145,6 +180,8 @@ export function TopBar({
             <span className="hidden sm:inline text-jk-muted truncate">{copy.brandTag}</span>
           </div>
         )}
+          </motion.div>
+        </AnimatePresence>
       </div>
 
       {/* Right Zone: Offline status, Language, Open file action, Theme */}

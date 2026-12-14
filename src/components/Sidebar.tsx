@@ -24,6 +24,7 @@ interface SidebarProps {
   collapsed: boolean;
   mobileOpen: boolean;
   activeToolSlug: string | null;
+  activeCategoryId: string | null;
   recentCount: number;
   favoritesCount: number;
   onToggleCollapse: () => void;
@@ -31,6 +32,7 @@ interface SidebarProps {
   onToggleTheme: () => void;
   onOpenSearch: () => void;
   onNavigateHome: (sectionId?: string) => void;
+  onNavigateCategory: (categoryId: string) => void;
   onSelectTool: (slug: string) => void;
 }
 
@@ -40,6 +42,7 @@ export function Sidebar({
   collapsed,
   mobileOpen,
   activeToolSlug,
+  activeCategoryId,
   recentCount,
   favoritesCount,
   onToggleCollapse,
@@ -47,6 +50,7 @@ export function Sidebar({
   onToggleTheme,
   onOpenSearch,
   onNavigateHome,
+  onNavigateCategory,
   onSelectTool,
 }: SidebarProps) {
   const copy = UI_COPY[lang];
@@ -270,6 +274,7 @@ export function Sidebar({
               const hasActiveTool = catTools.some(
                 (t) => t.slug === activeToolSlug,
               );
+              const isActiveCategory = activeCategoryId === cat.id;
 
               return (
                 <li key={cat.id}>
@@ -277,7 +282,7 @@ export function Sidebar({
                     type="button"
                     onClick={() => {
                       if (collapsed) {
-                        handleNavClick(() => onNavigateHome(`sec-${cat.id}`));
+                        handleNavClick(() => onNavigateCategory(cat.id));
                       } else {
                         setExpandedCat(isExpanded ? null : cat.id);
                       }
@@ -285,7 +290,7 @@ export function Sidebar({
                     title={collapsed ? cat.name[lang] : undefined}
                     aria-expanded={!collapsed ? isExpanded : undefined}
                     className={`w-full flex items-center ${collapsed ? "justify-center" : "justify-between"} px-2.5 py-2 rounded-lg text-sm transition-colors whitespace-nowrap ${
-                      hasActiveTool
+                      hasActiveTool || isActiveCategory
                         ? "bg-jk-brand-subtle text-jk-brand dark:bg-jk-brand-subtle dark:text-jk-brand font-medium"
                         : "text-jk-secondary dark:text-jk-muted hover:bg-jk-surface-subtle dark:hover:bg-jk-surface-subtle/70"
                     }`}
