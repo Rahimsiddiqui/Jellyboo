@@ -3,6 +3,7 @@ import JSZip from 'jszip';
 import QRCode from 'qrcode';
 import { Download, Pause, Play, RefreshCw } from 'lucide-react';
 import type { Lang } from '../data/catalog';
+import { tr } from '../data/i18n';
 import {
   createSampleAudioWavFile,
   downloadBlob,
@@ -74,6 +75,7 @@ export function FilesUtilSecurityMediaTools({
   lang: Lang;
   initialFile?: File | null;
 }) {
+  const t = (en: string, zh: string) => tr(lang, en, zh);
   // Files state
   const [files, setFiles] = useState<File[]>([]);
   const [fileReport, setFileReport] = useState<{
@@ -113,7 +115,7 @@ export function FilesUtilSecurityMediaTools({
   const [ppResult, setPpResult] = useState(() =>
     generatePassphrase({ wordCount: 5, separator: '-', capitalize: true, includeNumber: true })
   );
-  const [hashText, setHashText] = useState('Jellyboo local checksum');
+  const [hashText, setHashText] = useState(lang === 'zh' ? 'Jellyboo 本地校验值' : 'Jellyboo local checksum');
   const [hashAlgo, setHashAlgo] = useState<'SHA-256' | 'SHA-384' | 'SHA-512' | 'SHA-1'>('SHA-256');
   const [hashDigest, setHashDigest] = useState('');
   const [expectedHash, setExpectedHash] = useState('');
@@ -155,18 +157,18 @@ export function FilesUtilSecurityMediaTools({
     const f = files[0];
     f.arrayBuffer().then(async (buf) => {
       const bytes = new Uint8Array(buf);
-      const sig = detectMagicSignature(bytes) ?? 'Plain / Unknown';
+      const sig = detectMagicSignature(bytes, lang) ?? t('Plain / Unknown', '纯文本 / 未知格式');
       const sha = await digestBufferHex(buf, 'SHA-256');
       setFileReport({
         name: f.name,
         size: f.size,
         mime: f.type || 'application/octet-stream',
-        lastModified: new Date(f.lastModified).toLocaleString(),
+        lastModified: new Date(f.lastModified).toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US'),
         signature: sig,
         sha256: sha,
       });
     });
-  }, [files, slug]);
+  }, [files, slug, lang]);
 
   // ZIP Extract inspection
   useEffect(() => {
@@ -288,12 +290,12 @@ export function FilesUtilSecurityMediaTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Select File"
-        rightTitle="Inspected Properties"
+        leftTitle={t('Select File', '选择文件')}
+        rightTitle={t('Inspected Properties', '文件属性详情')}
         left={
           <FileDropBox
-            title="Drop any file to inspect locally"
-            subtitle="Reads MIME type, byte size, magic header signature, and SHA-256"
+            title={t('Drop any file to inspect locally', '拖入任意文件以在本地检查')}
+            subtitle={t('Reads MIME type, byte size, magic header signature, and SHA-256', '读取 MIME 类型、精确字节数、文件头签名与 SHA-256 摘要')}
             onFiles={(f) => setFiles([f[0]])}
           />
         }
@@ -301,11 +303,14 @@ export function FilesUtilSecurityMediaTools({
           fileReport ? (
             <div className="divide-y divide-jk-subtle border border-jk-subtle rounded-xl text-xs">
               {[
-                ['File name', fileReport.name],
-                ['Byte size', `${formatBytes(fileReport.size)} (${fileReport.size.toLocaleString()} bytes)`],
-                ['Declared MIME', fileReport.mime],
-                ['Magic signature', fileReport.signature],
-                ['Last modified', fileReport.lastModified],
+                [t('File name', '文件名'), fileReport.name],
+                [
+                  t('Byte size', '字节大小'),
+                  `${formatBytes(fileReport.size)} (${fileReport.size.toLocaleString()} ${t('bytes', '字节')})`,
+                ],
+                [t('Declared MIME', '声明 MIME 类型'), fileReport.mime],
+                [t('Magic signature', '文件头签名'), fileReport.signature],
+                [t('Last modified', '最后修改时间'), fileReport.lastModified],
                 ['SHA-256', fileReport.sha256],
               ].map(([k, v]) => (
                 <div key={k} className="flex items-center justify-between gap-4 px-4 py-3">
@@ -313,13 +318,13 @@ export function FilesUtilSecurityMediaTools({
                     <p className="text-jk-muted">{k}</p>
                     <p className="font-mono font-semibold text-jk-primary break-all mt-0.5">{v}</p>
                   </div>
-                  <CopyButton text={v} />
+                  <CopyButton text={v} lang={lang} />
                 </div>
               ))}
             </div>
           ) : (
             <div className="rounded-xl border border-dashed border-jk-subtle dark:border-jk-control p-10 text-center text-sm text-jk-muted">
-              Choose a file on the left to inspect its header bytes and cryptographic digest.
+              {t('Choose a file on the left to inspect its header bytes and cryptographic digest.', '在左侧选择文件以检查文件头签名与加密摘要。')}
             </div>
           )
         }
@@ -344,8 +349,8 @@ export function FilesUtilSecurityMediaTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Files to Bundle"
-        rightTitle={slug === 'zip-create' ? 'Archive Summary' : 'Size Breakdown & Rename Preview'}
+        leftTitle={t('Files to Bundle', '待打包文件')}
+        rightTitle={slug === 'zip-create' ? t('Archive Summary', '压缩包摘要') : t('Size Breakdown & Rename Preview', '体积占比与重命名预览')}
         onReset={() => setFiles([])}
         rightActions={
           files.length > 0 && (
@@ -355,7 +360,7 @@ export function FilesUtilSecurityMediaTools({
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-jk-brand text-jk-on-brand text-xs font-semibold"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Download ZIP</span>
+              <span>{t('Download ZIP', '下载 ZIP')}</span>
             </button>
           )
         }
@@ -363,13 +368,13 @@ export function FilesUtilSecurityMediaTools({
           <div className="space-y-4">
             <FileDropBox
               multiple
-              title="Add files"
-              subtitle="Bundle or analyze any number of local files"
+              title={t('Add files', '添加文件')}
+              subtitle={t('Bundle or analyze any number of local files', '在本地打包或分析任意数量的文件')}
               onFiles={(f) => setFiles((prev) => [...prev, ...f])}
             />
             {slug === 'file-size-analyzer' && (
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">Filename prefix</span>
+                <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">{t('Filename prefix', '文件名前缀')}</span>
                 <input
                   type="text"
                   value={renamePrefix}
@@ -383,12 +388,14 @@ export function FilesUtilSecurityMediaTools({
         right={
           files.length === 0 ? (
             <div className="rounded-xl border border-dashed border-jk-subtle dark:border-jk-control p-10 text-center text-sm text-jk-muted">
-              Add one or more files on the left to build a ZIP archive locally.
+              {t('Add one or more files on the left to build a ZIP archive locally.', '在左侧添加一个或多个文件即可在本地生成 ZIP 压缩包。')}
             </div>
           ) : (
             <div className="space-y-4">
               <p className="text-xs font-mono text-jk-muted">
-                {files.length} file(s) · Total {formatBytes(totalSize)}
+                {lang === 'zh'
+                  ? `共 ${files.length} 个文件 · 总计 ${formatBytes(totalSize)}`
+                  : `${files.length} file(s) · Total ${formatBytes(totalSize)}`}
               </p>
               <div className="space-y-2.5">
                 {files.map((f, idx) => {
@@ -423,8 +430,8 @@ export function FilesUtilSecurityMediaTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="ZIP Archive"
-        rightTitle="Archive Contents"
+        leftTitle={t('ZIP Archive', 'ZIP 压缩包')}
+        rightTitle={t('Archive Contents', '压缩包内容')}
         onReset={() => {
           setFiles([]);
           setZipEntries([]);
@@ -432,15 +439,15 @@ export function FilesUtilSecurityMediaTools({
         left={
           <FileDropBox
             accept=".zip,application/zip"
-            title="Drop a .zip archive"
-            subtitle="Inspect directory contents and extract files locally"
+            title={t('Drop a .zip archive', '拖入 .zip 压缩包')}
+            subtitle={t('Inspect directory contents and extract files locally', '本地浏览目录结构并提取文件')}
             onFiles={(f) => setFiles([f[0]])}
           />
         }
         right={
           zipEntries.length === 0 ? (
             <div className="rounded-xl border border-dashed border-jk-subtle dark:border-jk-control p-10 text-center text-sm text-jk-muted">
-              Select a ZIP file on the left to list and extract entries.
+              {t('Select a ZIP file on the left to list and extract entries.', '在左侧选择 ZIP 文件以列出并提取内容。')}
             </div>
           ) : (
             <div className="divide-y divide-jk-subtle border border-jk-subtle rounded-xl max-h-[380px] overflow-auto">
@@ -461,7 +468,7 @@ export function FilesUtilSecurityMediaTools({
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-jk-subtle dark:border-jk-control hover:bg-jk-surface-subtle dark:hover:bg-jk-surface-subtle shrink-0"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Extract</span>
+                      <span>{t('Extract', '提取')}</span>
                     </button>
                   </div>
                 ))}
@@ -478,8 +485,8 @@ export function FilesUtilSecurityMediaTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Category & Source Value"
-        rightTitle="Converted Results"
+        leftTitle={t('Category & Source Value', '单位类别与数值')}
+        rightTitle={t('Converted Results', '换算结果')}
         left={
           <div className="space-y-4">
             <div className="flex flex-wrap gap-1.5">
@@ -498,7 +505,7 @@ export function FilesUtilSecurityMediaTools({
                       : 'border-jk-subtle dark:border-jk-control'
                   }`}
                 >
-                  {UNIT_CATEGORIES[cat].label}
+                  {lang === 'zh' ? UNIT_CATEGORIES[cat].labelZh : UNIT_CATEGORIES[cat].label}
                 </button>
               ))}
             </div>
@@ -517,7 +524,7 @@ export function FilesUtilSecurityMediaTools({
               >
                 {units.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.label}
+                    {lang === 'zh' ? u.labelZh : u.label}
                   </option>
                 ))}
               </select>
@@ -528,7 +535,7 @@ export function FilesUtilSecurityMediaTools({
               >
                 {units.map((u) => (
                   <option key={u.id} value={u.id}>
-                    {u.label}
+                    {lang === 'zh' ? u.labelZh : u.label}
                   </option>
                 ))}
               </select>
@@ -538,7 +545,7 @@ export function FilesUtilSecurityMediaTools({
         right={
           <div className="space-y-4">
             <div className="p-5 rounded-xl border border-jk-subtle bg-jk-surface-subtle">
-              <p className="text-xs text-jk-muted">Result</p>
+              <p className="text-xs text-jk-muted">{t('Result', '换算结果')}</p>
               <p className="font-display text-3xl font-bold tabular-nums text-jk-brand mt-1">
                 {Number.isInteger(converted) ? converted : converted.toPrecision(6)} {toUnit}
               </p>
@@ -548,7 +555,7 @@ export function FilesUtilSecurityMediaTools({
                 const v = convertUnit(unitCat, unitVal, fromUnit, u.id);
                 return (
                   <div key={u.id} className="flex justify-between px-4 py-2.5">
-                    <span className="text-jk-secondary dark:text-jk-muted">{u.label}</span>
+                    <span className="text-jk-secondary dark:text-jk-muted">{lang === 'zh' ? u.labelZh : u.label}</span>
                     <span className="font-mono tabular-nums font-semibold">
                       {Number.isInteger(v) ? v : Number(v.toPrecision(6))}
                     </span>
@@ -567,17 +574,17 @@ export function FilesUtilSecurityMediaTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Dimensions"
-        rightTitle="Simplified Ratio"
+        leftTitle={t('Dimensions', '尺寸输入')}
+        rightTitle={t('Simplified Ratio', '化简比例')}
         left={
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <label className="block space-y-1">
-                <span className="text-xs text-jk-muted">Width (px)</span>
+                <span className="text-xs text-jk-muted">{t('Width (px)', '宽度 (px)')}</span>
                 <input type="number" value={aspectW} onChange={(e) => setAspectW(Number(e.target.value))} className="w-full h-10 px-3 rounded-xl border border-jk-subtle dark:border-jk-control bg-jk-surface dark:bg-jk-surface-subtle font-mono text-sm" />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs text-jk-muted">Height (px)</span>
+                <span className="text-xs text-jk-muted">{t('Height (px)', '高度 (px)')}</span>
                 <input type="number" value={aspectH} onChange={(e) => setAspectH(Number(e.target.value))} className="w-full h-10 px-3 rounded-xl border border-jk-subtle dark:border-jk-control bg-jk-surface dark:bg-jk-surface-subtle font-mono text-sm" />
               </label>
             </div>
@@ -585,8 +592,8 @@ export function FilesUtilSecurityMediaTools({
               {[
                 ['1080p (1920×1080)', 1920, 1080],
                 ['4K (3840×2160)', 3840, 2160],
-                ['Square (1080×1080)', 1080, 1080],
-                ['Portrait (1080×1350)', 1080, 1350],
+                [t('Square (1080×1080)', '正方形 (1080×1080)'), 1080, 1080],
+                [t('Portrait (1080×1350)', '竖版 (1080×1350)'), 1080, 1350],
               ].map(([label, w, h]) => (
                 <button
                   key={String(label)}
@@ -606,13 +613,13 @@ export function FilesUtilSecurityMediaTools({
         right={
           <div className="grid grid-cols-2 gap-4">
             <div className="p-5 rounded-xl border border-jk-subtle">
-              <p className="text-xs text-jk-muted">Aspect Ratio</p>
+              <p className="text-xs text-jk-muted">{t('Aspect Ratio', '宽高比')}</p>
               <p className="font-display text-3xl font-bold tabular-nums text-jk-brand mt-1">
                 {res.rw}:{res.rh}
               </p>
             </div>
             <div className="p-5 rounded-xl border border-jk-subtle">
-              <p className="text-xs text-jk-muted">Decimal Ratio</p>
+              <p className="text-xs text-jk-muted">{t('Decimal Ratio', '小数比值')}</p>
               <p className="font-display text-3xl font-bold tabular-nums mt-1">{res.decimal}</p>
             </div>
           </div>
@@ -625,8 +632,8 @@ export function FilesUtilSecurityMediaTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="QR Content & Styling"
-        rightTitle="Live QR Code"
+        leftTitle={t('QR Content & Styling', '二维码内容与样式')}
+        rightTitle={t('Live QR Code', '实时预览')}
         rightActions={
           <>
             {qrSvg && (
@@ -654,7 +661,7 @@ export function FilesUtilSecurityMediaTools({
         left={
           <div className="space-y-4">
             <label className="block space-y-1">
-              <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">URL or Text</span>
+              <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">{t('URL or Text', '网址或文本内容')}</span>
               <textarea
                 rows={4}
                 value={qrText}
@@ -665,15 +672,15 @@ export function FilesUtilSecurityMediaTools({
             </label>
             <div className="grid grid-cols-3 gap-3">
               <label className="block space-y-1">
-                <span className="text-xs text-jk-muted">Foreground</span>
+                <span className="text-xs text-jk-muted">{t('Foreground', '前景色')}</span>
                 <input type="color" value={qrFg} onChange={(e) => setQrFg(e.target.value)} className="w-full h-9 rounded" />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs text-jk-muted">Background</span>
+                <span className="text-xs text-jk-muted">{t('Background', '背景色')}</span>
                 <input type="color" value={qrBg} onChange={(e) => setQrBg(e.target.value)} className="w-full h-9 rounded" />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs text-jk-muted">Correction</span>
+                <span className="text-xs text-jk-muted">{t('Correction', '容错等级')}</span>
                 <select value={qrLevel} onChange={(e) => setQrLevel(e.target.value as typeof qrLevel)} className="w-full h-9 px-2 rounded-lg border border-jk-subtle dark:border-jk-control bg-jk-surface dark:bg-jk-surface-subtle text-xs">
                   <option value="L">L (7%)</option>
                   <option value="M">M (15%)</option>
@@ -689,7 +696,7 @@ export function FilesUtilSecurityMediaTools({
             {qrPngUrl && (
               <img
                 src={qrPngUrl}
-                alt="Generated QR code"
+                alt={t('Generated QR code', '生成的二维码')}
                 referrerPolicy="no-referrer"
                 className="w-56 h-56 rounded-xl border border-jk-subtle dark:border-jk-control bg-white p-2"
               />
@@ -711,16 +718,16 @@ export function FilesUtilSecurityMediaTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Investment Inputs"
-        rightTitle="Projected Growth"
+        leftTitle={t('Investment Inputs', '投资参数')}
+        rightTitle={t('Projected Growth', '预期收益')}
         left={
           <div className="space-y-3">
             {(
               [
-                ['Initial Principal ($)', 'principal'],
-                ['Monthly Contribution ($)', 'monthly'],
-                ['Annual Interest Rate (%)', 'rate'],
-                ['Years', 'years'],
+                [t('Initial Principal ($)', '初始本金 ($)'), 'principal'],
+                [t('Monthly Contribution ($)', '每月定投 ($)'), 'monthly'],
+                [t('Annual Interest Rate (%)', '年化收益率 (%)'), 'rate'],
+                [t('Years', '投资年限 (年)'), 'years'],
               ] as const
             ).map(([label, key]) => (
               <label key={key} className="block space-y-1">
@@ -740,19 +747,19 @@ export function FilesUtilSecurityMediaTools({
           <div className="space-y-4">
             <div className="grid grid-cols-3 gap-3 text-xs">
               <div className="p-3.5 rounded-xl border border-jk-subtle">
-                <span className="text-jk-muted">Final Balance</span>
+                <span className="text-jk-muted">{t('Final Balance', '期末总额')}</span>
                 <p className="font-display text-lg font-bold tabular-nums text-jk-brand mt-0.5">
                   ${res.finalBalance.toLocaleString()}
                 </p>
               </div>
               <div className="p-3.5 rounded-xl border border-jk-subtle">
-                <span className="text-jk-muted">Contributions</span>
+                <span className="text-jk-muted">{t('Contributions', '累计投入')}</span>
                 <p className="font-display text-lg font-bold tabular-nums mt-0.5">
                   ${res.totalContributions.toLocaleString()}
                 </p>
               </div>
               <div className="p-3.5 rounded-xl border border-jk-subtle">
-                <span className="text-jk-muted">Interest Earned</span>
+                <span className="text-jk-muted">{t('Interest Earned', '累计利息')}</span>
                 <p className="font-display text-lg font-bold tabular-nums text-jk-success mt-0.5">
                   ${res.totalInterest.toLocaleString()}
                 </p>
@@ -762,10 +769,10 @@ export function FilesUtilSecurityMediaTools({
               <table className="w-full text-xs">
                 <thead className="bg-jk-surface-subtle dark:bg-jk-surface-subtle/70">
                   <tr>
-                    <th className="px-3 py-2 text-left">Year</th>
-                    <th className="px-3 py-2 text-right">Contributed</th>
-                    <th className="px-3 py-2 text-right">Interest</th>
-                    <th className="px-3 py-2 text-right">Balance</th>
+                    <th className="px-3 py-2 text-left">{t('Year', '年份')}</th>
+                    <th className="px-3 py-2 text-right">{t('Contributed', '累计投入')}</th>
+                    <th className="px-3 py-2 text-right">{t('Interest', '累计利息')}</th>
+                    <th className="px-3 py-2 text-right">{t('Balance', '账户余额')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-jk-subtle font-mono tabular-nums">
@@ -794,16 +801,16 @@ export function FilesUtilSecurityMediaTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Select Dates"
-        rightTitle="Duration"
+        leftTitle={t('Select Dates', '选择日期')}
+        rightTitle={t('Duration', '时间间隔')}
         left={
           <div className="grid grid-cols-2 gap-3">
             <label className="block space-y-1">
-              <span className="text-xs text-jk-muted">Start date</span>
+              <span className="text-xs text-jk-muted">{t('Start date', '开始日期')}</span>
               <input type="date" value={dateA} onChange={(e) => setDateA(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-jk-subtle dark:border-jk-control bg-jk-surface dark:bg-jk-surface-subtle font-mono text-sm" />
             </label>
             <label className="block space-y-1">
-              <span className="text-xs text-jk-muted">End date</span>
+              <span className="text-xs text-jk-muted">{t('End date', '结束日期')}</span>
               <input type="date" value={dateB} onChange={(e) => setDateB(e.target.value)} className="w-full h-10 px-3 rounded-xl border border-jk-subtle dark:border-jk-control bg-jk-surface dark:bg-jk-surface-subtle font-mono text-sm" />
             </label>
           </div>
@@ -811,15 +818,15 @@ export function FilesUtilSecurityMediaTools({
         right={
           <div className="grid grid-cols-3 gap-3">
             <div className="p-4 rounded-xl border border-jk-subtle">
-              <p className="text-xs text-jk-muted">Total Days</p>
+              <p className="text-xs text-jk-muted">{t('Total Days', '总天数')}</p>
               <p className="font-display text-2xl font-bold tabular-nums mt-1">{days}</p>
             </div>
             <div className="p-4 rounded-xl border border-jk-subtle">
-              <p className="text-xs text-jk-muted">Weeks</p>
+              <p className="text-xs text-jk-muted">{t('Weeks', '周数')}</p>
               <p className="font-display text-2xl font-bold tabular-nums mt-1">{weeks}</p>
             </div>
             <div className="p-4 rounded-xl border border-jk-subtle">
-              <p className="text-xs text-jk-muted">Hours</p>
+              <p className="text-xs text-jk-muted">{t('Hours', '小时数')}</p>
               <p className="font-display text-2xl font-bold tabular-nums mt-1">{(days * 24).toLocaleString()}</p>
             </div>
           </div>
@@ -834,15 +841,17 @@ export function FilesUtilSecurityMediaTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Password Policy"
-        rightTitle="Generated Password"
-        rightActions={<CopyButton text={pwResult.value} />}
+        leftTitle={t('Password Policy', '密码规则')}
+        rightTitle={t('Generated Password', '生成结果')}
+        rightActions={<CopyButton text={pwResult.value} lang={lang} />}
         left={
           <div className="space-y-4">
             <label className="block space-y-1">
               <div className="flex justify-between text-xs text-jk-secondary dark:text-jk-muted">
-                <span>Length</span>
-                <span className="font-mono tabular-nums">{pwOpts.length} chars</span>
+                <span>{t('Length', '长度')}</span>
+                <span className="font-mono tabular-nums">
+                  {pwOpts.length} {t('chars', '位')}
+                </span>
               </div>
               <input
                 type="range"
@@ -860,11 +869,11 @@ export function FilesUtilSecurityMediaTools({
             <div className="grid grid-cols-2 gap-2 text-xs">
               {(
                 [
-                  ['uppercase', 'Uppercase (A-Z)'],
-                  ['lowercase', 'Lowercase (a-z)'],
-                  ['numbers', 'Numbers (0-9)'],
-                  ['symbols', 'Symbols (!@#$%)'],
-                  ['excludeAmbiguous', 'Exclude Il1O0o'],
+                  ['uppercase', t('Uppercase (A-Z)', '大写字母 (A-Z)')],
+                  ['lowercase', t('Lowercase (a-z)', '小写字母 (a-z)')],
+                  ['numbers', t('Numbers (0-9)', '数字 (0-9)')],
+                  ['symbols', t('Symbols (!@#$%)', '特殊符号 (!@#$%)')],
+                  ['excludeAmbiguous', t('Exclude Il1O0o', '排除易混字符 Il1O0o')],
                 ] as const
               ).map(([k, label]) => (
                 <label key={k} className="inline-flex items-center gap-2">
@@ -888,7 +897,7 @@ export function FilesUtilSecurityMediaTools({
               className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-jk-brand text-jk-on-brand text-sm font-semibold hover:bg-jk-brand-hover"
             >
               <RefreshCw className="w-4 h-4" />
-              <span>Regenerate</span>
+              <span>{t('Regenerate', '重新生成')}</span>
             </button>
           </div>
         }
@@ -898,7 +907,9 @@ export function FilesUtilSecurityMediaTools({
               {pwResult.value}
             </div>
             <p className="text-xs font-mono text-jk-success">
-              Estimated entropy: {pwResult.entropyBits} bits (Web Crypto CSPRNG)
+              {lang === 'zh'
+                ? `估算熵值: ${pwResult.entropyBits} bits (Web Crypto CSPRNG)`
+                : `Estimated entropy: ${pwResult.entropyBits} bits (Web Crypto CSPRNG)`}
             </p>
           </div>
         }
@@ -911,14 +922,14 @@ export function FilesUtilSecurityMediaTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Passphrase Settings"
-        rightTitle="Generated Passphrase"
-        rightActions={<CopyButton text={ppResult.value} />}
+        leftTitle={t('Passphrase Settings', '助记词设置')}
+        rightTitle={t('Generated Passphrase', '生成的助记密码')}
+        rightActions={<CopyButton text={ppResult.value} lang={lang} />}
         left={
           <div className="space-y-4">
             <label className="block space-y-1">
               <div className="flex justify-between text-xs text-jk-secondary dark:text-jk-muted">
-                <span>Words</span>
+                <span>{t('Words', '单词数量')}</span>
                 <span className="font-mono">{ppOpts.wordCount}</span>
               </div>
               <input
@@ -936,7 +947,7 @@ export function FilesUtilSecurityMediaTools({
             </label>
             <div className="grid grid-cols-2 gap-3 text-xs">
               <label className="block space-y-1">
-                <span className="text-jk-muted">Separator</span>
+                <span className="text-jk-muted">{t('Separator', '分隔符')}</span>
                 <select
                   value={ppOpts.separator}
                   onChange={(e) => {
@@ -946,10 +957,10 @@ export function FilesUtilSecurityMediaTools({
                   }}
                   className="w-full h-9 px-2 rounded-lg border border-jk-subtle dark:border-jk-control bg-jk-surface dark:bg-jk-surface-subtle"
                 >
-                  <option value="-">Hyphen (-)</option>
-                  <option value=".">Dot (.)</option>
-                  <option value="_">Underscore (_)</option>
-                  <option value=" ">Space</option>
+                  <option value="-">{t('Hyphen (-)', '连字符 (-)')}</option>
+                  <option value=".">{t('Dot (.)', '句点 (.)')}</option>
+                  <option value="_">{t('Underscore (_)', '下划线 (_)')}</option>
+                  <option value=" ">{t('Space', '空格')}</option>
                 </select>
               </label>
             </div>
@@ -959,7 +970,7 @@ export function FilesUtilSecurityMediaTools({
               className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-jk-brand text-jk-on-brand text-sm font-semibold"
             >
               <RefreshCw className="w-4 h-4" />
-              <span>Generate Passphrase</span>
+              <span>{t('Generate Passphrase', '生成助记词')}</span>
             </button>
           </div>
         }
@@ -969,7 +980,7 @@ export function FilesUtilSecurityMediaTools({
               {ppResult.value}
             </div>
             <p className="text-xs font-mono text-jk-success">
-              Entropy: ~{ppResult.entropyBits} bits
+              {lang === 'zh' ? `熵值: ~${ppResult.entropyBits} bits` : `Entropy: ~${ppResult.entropyBits} bits`}
             </p>
           </div>
         }
@@ -985,19 +996,25 @@ export function FilesUtilSecurityMediaTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="File or Text Input"
-        rightTitle="Cryptographic Checksum"
+        leftTitle={t('File or Text Input', '文件或文本输入')}
+        rightTitle={t('Cryptographic Checksum', '哈希校验结果')}
         onReset={() => {
           setFiles([]);
           setHashText('');
           setExpectedHash('');
         }}
-        rightActions={hashDigest && <CopyButton text={hashDigest} />}
+        rightActions={hashDigest && <CopyButton text={hashDigest} lang={lang} />}
         left={
           <div className="space-y-4">
             <FileDropBox
-              title="Drop a file to hash locally"
-              subtitle={files[0] ? `Active file: ${files[0].name}` : 'Or enter text below'}
+              title={t('Drop a file to hash locally', '拖入文件在本地计算哈希')}
+              subtitle={
+                files[0]
+                  ? lang === 'zh'
+                    ? `当前文件: ${files[0].name}`
+                    : `Active file: ${files[0].name}`
+                  : t('Or enter text below', '或在下方输入文本')
+              }
               onFiles={(f) => setFiles([f[0]])}
             />
             <div className="flex gap-2">
@@ -1021,7 +1038,7 @@ export function FilesUtilSecurityMediaTools({
                 rows={4}
                 value={hashText}
                 onChange={(e) => setHashText(e.target.value)}
-                placeholder="Text to hash..."
+                placeholder={t('Text to hash...', '输入要计算哈希的文本...')}
                 className="w-full p-3 rounded-xl border border-jk-subtle dark:border-jk-control bg-jk-surface-subtle/70 dark:bg-jk-surface-subtle font-mono text-xs"
               />
             )}
@@ -1030,21 +1047,23 @@ export function FilesUtilSecurityMediaTools({
         right={
           <div className="space-y-4">
             <div className="p-4 rounded-xl border border-jk-subtle bg-jk-surface-subtle font-mono text-xs break-all">
-              {hashDigest || 'Computing...'}
+              {hashDigest || t('Computing...', '计算中...')}
             </div>
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">Verify against expected digest (optional)</span>
+              <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">
+                {t('Verify against expected digest (optional)', '与预期哈希值比对（可选）')}
+              </span>
               <input
                 type="text"
                 value={expectedHash}
                 onChange={(e) => setExpectedHash(e.target.value)}
-                placeholder="Paste expected hex hash..."
+                placeholder={t('Paste expected hex hash...', '粘贴预期的十六进制哈希值...')}
                 className="w-full h-9 px-3 rounded-lg border border-jk-subtle dark:border-jk-control bg-jk-surface dark:bg-jk-surface-subtle font-mono text-xs"
               />
             </label>
             {matchStatus !== null && (
               <p className={`text-xs font-semibold ${matchStatus ? 'text-jk-success' : 'text-jk-danger'}`}>
-                {matchStatus ? 'Checksum matches exactly.' : 'Checksum does NOT match.'}
+                {matchStatus ? t('Checksum matches exactly.', '校验和完全匹配。') : t('Checksum does NOT match.', '校验和不匹配。')}
               </p>
             )}
           </div>
@@ -1064,16 +1083,18 @@ export function FilesUtilSecurityMediaTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Key Parameters"
-        rightTitle="Generated Output"
-        rightActions={<CopyButton text={val} />}
+        leftTitle={t('Key Parameters', '密钥参数')}
+        rightTitle={t('Generated Output', '生成结果')}
+        rightActions={<CopyButton text={val} lang={lang} />}
         left={
           <div className="space-y-4">
             {slug === 'pin-generator' ? (
               <label className="block space-y-1">
                 <div className="flex justify-between text-xs">
-                  <span>PIN length</span>
-                  <span className="font-mono">{pinLen} digits</span>
+                  <span>{t('PIN length', 'PIN 位数')}</span>
+                  <span className="font-mono">
+                    {pinLen} {t('digits', '位')}
+                  </span>
                 </div>
                 <input
                   type="range"
@@ -1092,8 +1113,10 @@ export function FilesUtilSecurityMediaTools({
               <div className="space-y-3">
                 <label className="block space-y-1">
                   <div className="flex justify-between text-xs">
-                    <span>Byte length</span>
-                    <span className="font-mono">{keyByteLen} bytes ({keyByteLen * 8}-bit)</span>
+                    <span>{t('Byte length', '字节长度')}</span>
+                    <span className="font-mono">
+                      {keyByteLen} {t('bytes', '字节')} ({keyByteLen * 8}-bit)
+                    </span>
                   </div>
                   <input
                     type="range"
@@ -1121,7 +1144,7 @@ export function FilesUtilSecurityMediaTools({
                       }}
                       className="rounded accent-jk-brand"
                     />
-                    <span>URL-safe (base64url)</span>
+                    <span>{t('URL-safe (base64url)', 'URL 安全 (base64url)')}</span>
                   </label>
                 )}
               </div>
@@ -1132,7 +1155,7 @@ export function FilesUtilSecurityMediaTools({
               className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-jk-brand text-jk-on-brand text-sm font-semibold"
             >
               <RefreshCw className="w-4 h-4" />
-              <span>Generate New</span>
+              <span>{t('Generate New', '重新生成')}</span>
             </button>
           </div>
         }
@@ -1181,14 +1204,15 @@ export function FilesUtilSecurityMediaTools({
   return (
     <ToolFrame
       lang={lang}
-      leftTitle="Media File & Controls"
-      rightTitle="Inspector / Output"
+      leftTitle={t('Media File & Controls', '媒体文件与控制')}
+      rightTitle={t('Inspector / Output', '分析与输出')}
       onUseSample={() => {
         if (isAudioTool || slug === 'media-info') {
           setMediaFile(createSampleAudioWavFile());
         }
       }}
       onReset={() => {
+        capturedFrames.forEach((f) => URL.revokeObjectURL(f.url));
         setMediaFile(null);
         setMediaMeta(null);
         setCapturedFrames([]);
@@ -1197,8 +1221,14 @@ export function FilesUtilSecurityMediaTools({
         <div className="space-y-4">
           <FileDropBox
             accept={isAudioTool ? 'audio/*' : slug === 'video-frame' ? 'video/*' : 'audio/*,video/*'}
-            title={isAudioTool ? 'Drop an audio file' : 'Drop an audio or video file'}
-            subtitle="Processed 100% locally via Web Audio & Canvas APIs"
+            title={
+              isAudioTool
+                ? t('Drop an audio file', '拖入音频文件')
+                : slug === 'video-frame'
+                  ? t('Drop a video file', '拖入视频文件')
+                  : t('Drop an audio or video file', '拖入音频或视频文件')
+            }
+            subtitle={t('Processed 100% locally via Web Audio & Canvas APIs', '通过 Web Audio 与 Canvas 接口 100% 本地处理')}
             onFiles={(f) => setMediaFile(f[0])}
           />
 
@@ -1206,7 +1236,7 @@ export function FilesUtilSecurityMediaTools({
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3 text-xs">
                 <label className="block space-y-1">
-                  <span>Start (s): {trimStart.toFixed(2)}</span>
+                  <span>{t('Start (s):', '起点 (秒):')} {trimStart.toFixed(2)}</span>
                   <input
                     type="range"
                     min={0}
@@ -1218,7 +1248,7 @@ export function FilesUtilSecurityMediaTools({
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span>End (s): {trimEnd.toFixed(2)}</span>
+                  <span>{t('End (s):', '终点 (秒):')} {trimEnd.toFixed(2)}</span>
                   <input
                     type="range"
                     min={Math.min(audioBuffer.duration, trimStart + 0.1)}
@@ -1238,7 +1268,7 @@ export function FilesUtilSecurityMediaTools({
                   className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-jk-subtle dark:border-jk-control text-xs font-semibold"
                 >
                   {isPlayingTrim ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                  <span>Preview clip</span>
+                  <span>{t('Preview clip', '试听片段')}</span>
                 </button>
                 <button
                   type="button"
@@ -1249,7 +1279,7 @@ export function FilesUtilSecurityMediaTools({
                   className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-jk-brand text-jk-on-brand text-xs font-semibold"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Export WAV</span>
+                  <span>{t('Export WAV', '导出 WAV')}</span>
                 </button>
               </div>
             </div>
@@ -1266,7 +1296,7 @@ export function FilesUtilSecurityMediaTools({
               className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg bg-jk-brand text-jk-on-brand text-xs font-semibold"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Download Waveform PNG</span>
+              <span>{t('Download Waveform PNG', '下载波形图 PNG')}</span>
             </button>
           )}
         </div>
@@ -1274,7 +1304,10 @@ export function FilesUtilSecurityMediaTools({
       right={
         !mediaFile || !mediaUrl ? (
           <div className="rounded-xl border border-dashed border-jk-subtle dark:border-jk-control p-10 text-center text-sm text-jk-muted">
-            Select a media file on the left (or click "Use sample" for audio) to inspect or edit locally.
+            {t(
+              'Select a media file on the left (or click "Use sample" for audio) to inspect or edit locally.',
+              '在左侧选择媒体文件（音频工具可点击“加载示例”）即可在本地检查或编辑。'
+            )}
           </div>
         ) : (
           <div className="space-y-4">
@@ -1288,7 +1321,8 @@ export function FilesUtilSecurityMediaTools({
                 />
                 {audioBuffer && (
                   <p className="text-xs font-mono tabular-nums text-jk-muted">
-                    Duration: {audioBuffer.duration.toFixed(2)}s · {audioBuffer.sampleRate} Hz · {audioBuffer.numberOfChannels} ch
+                    {t('Duration:', '时长:')} {audioBuffer.duration.toFixed(2)}s · {audioBuffer.sampleRate} Hz ·{' '}
+                    {lang === 'zh' ? `${audioBuffer.numberOfChannels} 声道` : `${audioBuffer.numberOfChannels} ch`}
                   </p>
                 )}
               </div>
@@ -1311,13 +1345,13 @@ export function FilesUtilSecurityMediaTools({
                   onClick={captureVideoFrame}
                   className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-jk-brand text-jk-on-brand text-xs font-semibold"
                 >
-                  Capture Current Frame
+                  {t('Capture Current Frame', '截取当前帧')}
                 </button>
                 {capturedFrames.length > 0 && (
                   <div className="grid grid-cols-2 gap-3 pt-2">
                     {capturedFrames.map((f, i) => (
                       <div key={i} className="rounded-xl border border-jk-subtle p-2 space-y-1.5">
-                        <img src={f.url} alt={`Frame at ${f.time.toFixed(2)}s`} className="w-full rounded" />
+                        <img src={f.url} alt={lang === 'zh' ? `${f.time.toFixed(2)}秒截图` : `Frame at ${f.time.toFixed(2)}s`} className="w-full rounded" />
                         <div className="flex justify-between items-center text-[11px] font-mono">
                           <span>{f.time.toFixed(2)}s</span>
                           <button
@@ -1325,7 +1359,7 @@ export function FilesUtilSecurityMediaTools({
                             onClick={() => downloadBlob(f.blob, `frame-${f.time.toFixed(2)}s.png`)}
                             className="text-jk-brand font-semibold"
                           >
-                            Save PNG
+                            {t('Save PNG', '保存 PNG')}
                           </button>
                         </div>
                       </div>
@@ -1360,22 +1394,22 @@ export function FilesUtilSecurityMediaTools({
                 )}
                 <div className="divide-y divide-jk-subtle border border-jk-subtle rounded-xl text-xs">
                   <div className="flex justify-between px-4 py-2.5">
-                    <span className="text-jk-muted">File</span>
+                    <span className="text-jk-muted">{t('File', '文件名')}</span>
                     <span className="font-mono font-semibold">{mediaFile.name}</span>
                   </div>
                   <div className="flex justify-between px-4 py-2.5">
-                    <span className="text-jk-muted">Size / Type</span>
+                    <span className="text-jk-muted">{t('Size / Type', '大小 / 类型')}</span>
                     <span className="font-mono">{formatBytes(mediaFile.size)} · {mediaFile.type || 'media'}</span>
                   </div>
                   {mediaMeta && (
                     <>
                       <div className="flex justify-between px-4 py-2.5">
-                        <span className="text-jk-muted">Duration</span>
+                        <span className="text-jk-muted">{t('Duration', '时长')}</span>
                         <span className="font-mono">{mediaMeta.duration.toFixed(2)} s</span>
                       </div>
                       {mediaMeta.width > 0 && (
                         <div className="flex justify-between px-4 py-2.5">
-                          <span className="text-jk-muted">Dimensions</span>
+                          <span className="text-jk-muted">{t('Dimensions', '分辨率')}</span>
                           <span className="font-mono">{mediaMeta.width} × {mediaMeta.height}</span>
                         </div>
                       )}

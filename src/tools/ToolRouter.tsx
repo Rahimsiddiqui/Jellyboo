@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import type { Lang, ToolMeta } from '../data/catalog';
+import { tr } from '../data/i18n';
 
 const BusinessCareerSocialTools = lazy(() =>
   import('./BusinessCareerSocialTools').then((module) => ({ default: module.BusinessCareerSocialTools }))
@@ -59,7 +60,7 @@ export function ToolRouter({ tool, lang, initialFile, initialText }: ToolRouterP
       fallback={
         <div className="max-w-[1380px] mx-auto px-4 sm:px-6 py-6" role="status" aria-live="polite">
           <div className="rounded-xl border border-jk-subtle bg-jk-surface p-5 text-sm text-jk-muted">
-            Loading tool…
+            {tr(lang, 'Loading tool…', '正在加载工具…')}
           </div>
         </div>
       }

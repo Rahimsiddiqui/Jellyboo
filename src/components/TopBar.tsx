@@ -1,11 +1,12 @@
 import { useState, useRef, useEffect } from 'react';
-import { FolderOpen, Layers, Menu, Moon, Star, Sun } from 'lucide-react';
+import { FolderOpen, Layers, Menu, Moon, Star, Sun, WifiOff } from 'lucide-react';
 import { getCategoryById, getToolBySlug, getToolsByCategory, type Lang } from '../data/catalog';
-import { UI_COPY } from '../data/i18n';
+import { tr, UI_COPY } from '../data/i18n';
 
 interface TopBarProps {
   lang: Lang;
   dark: boolean;
+  online: boolean;
   activeToolSlug: string | null;
   isFavorite: boolean;
   onToggleLang: (lang: Lang) => void;
@@ -20,6 +21,7 @@ interface TopBarProps {
 export function TopBar({
   lang,
   dark,
+  online,
   activeToolSlug,
   isFavorite,
   onToggleLang,
@@ -62,14 +64,14 @@ export function TopBar({
           type="button"
           onClick={onOpenMobileMenu}
           className="lg:hidden inline-flex items-center justify-center h-11 w-11 rounded-lg border border-jk-subtle dark:border-jk-control text-jk-secondary dark:text-jk-muted hover:bg-jk-surface-subtle dark:hover:bg-jk-surface-subtle shrink-0"
-          aria-label="Open menu"
+          aria-label={tr(lang, 'Open menu', '打开菜单')}
         >
           <Menu className="w-4 h-4" />
         </button>
 
         {activeTool && activeCat ? (
           <div className="flex items-center gap-2.5 min-w-0">
-            <nav aria-label="Breadcrumb" className="hidden sm:flex items-center gap-1.5 text-sm text-jk-muted shrink-0">
+            <nav aria-label={tr(lang, 'Breadcrumb', '面包屑导航')} className="hidden sm:flex items-center gap-1.5 text-sm text-jk-muted shrink-0">
               <button
                 type="button"
                 onClick={() => onNavigateHome()}
@@ -145,11 +147,21 @@ export function TopBar({
         )}
       </div>
 
-      {/* Right Zone: Language, Open file action, Theme */}
+      {/* Right Zone: Offline status, Language, Open file action, Theme */}
       <div className="flex items-center gap-2.5 shrink-0">
+        {!online && (
+          <span
+            role="status"
+            aria-live="polite"
+            className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-jk-brand/30 bg-jk-brand-subtle text-jk-brand text-xs font-medium whitespace-nowrap"
+          >
+            <WifiOff className="w-3.5 h-3.5" />
+            <span>{tr(lang, 'Offline · Local ready', '已离线 · 本地可用')}</span>
+          </span>
+        )}
         <div
           role="group"
-          aria-label="Language"
+          aria-label={tr(lang, 'Language', '语言')}
           className="inline-flex items-center p-0.5 rounded-lg bg-jk-surface-subtle border border-jk-subtle/80 dark:border-jk-control/80"
         >
           <button
@@ -179,7 +191,7 @@ export function TopBar({
         <button
           type="button"
           onClick={onToggleTheme}
-          aria-label="Toggle color theme"
+          aria-label={tr(lang, 'Toggle color theme', '切换深浅主题')}
           className="inline-flex items-center justify-center h-9 w-9 sm:h-10 sm:w-10 rounded-lg border border-jk-subtle dark:border-jk-control text-jk-secondary dark:text-jk-muted hover:bg-jk-surface-subtle dark:hover:bg-jk-surface-subtle transition-colors shrink-0"
         >
           {dark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}

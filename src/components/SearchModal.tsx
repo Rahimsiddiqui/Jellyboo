@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Search, X } from 'lucide-react';
 import { CATEGORIES, TOOLS, getCategoryById, type Lang } from '../data/catalog';
-import { UI_COPY } from '../data/i18n';
+import { UI_COPY, tr } from '../data/i18n';
 import { CategoryIcon, getCategoryTint } from './CategoryIcon';
 
 interface SearchModalProps {
@@ -109,7 +109,7 @@ export function SearchModal({ open, lang, onClose, onSelectTool }: SearchModalPr
       className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] px-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Search tools"
+      aria-label={tr(lang, 'Search tools', '搜索工具')}
       onKeyDown={handleKeyDown}
     >
       <div
@@ -133,7 +133,7 @@ export function SearchModal({ open, lang, onClose, onSelectTool }: SearchModalPr
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close search"
+            aria-label={tr(lang, 'Close search', '关闭搜索')}
             className="inline-flex items-center justify-center h-7 w-7 rounded-md text-jk-muted hover:text-jk-secondary dark:hover:text-jk-muted hover:bg-jk-surface-subtle dark:hover:bg-jk-surface-subtle"
           >
             <X className="w-4 h-4" />
@@ -224,8 +224,10 @@ export function SearchModal({ open, lang, onClose, onSelectTool }: SearchModalPr
 
         {/* Keyboard hint bar */}
         <div className="px-4 py-2 border-t border-jk-subtle bg-jk-surface-subtle dark:bg-jk-surface-subtle/50 flex items-center justify-between text-[11px] text-jk-muted" aria-live="polite">
-          <span>↑↓ Navigate · Enter Open · Esc Close</span>
-          <span className="font-mono tabular-nums">{filtered.length} tools</span>
+          <span>{tr(lang, '↑↓ Navigate · Enter Open · Esc Close', '↑↓ 选择 · Enter 打开 · Esc 关闭')}</span>
+          <span className="font-mono tabular-nums">
+            {lang === 'zh' ? `${filtered.length} 个工具` : `${filtered.length} tools`}
+          </span>
         </div>
       </div>
     </div>

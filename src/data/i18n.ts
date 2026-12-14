@@ -1,5 +1,9 @@
 import type { Lang } from './catalog';
 
+export function tr(lang: Lang, en: string, zh: string): string {
+  return lang === 'zh' ? zh : en;
+}
+
 export const UI_COPY = {
   en: {
     brand: 'Jellyboo',

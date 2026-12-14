@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -20,8 +20,8 @@ import {
   getToolsByCategory,
   type Lang,
 } from '../data/catalog';
-import { UI_COPY } from '../data/i18n';
-import { detectFileKind, formatBytes, type FileDetectionResult } from '../utils/fileDetect';
+import { UI_COPY, tr } from '../data/i18n';
+import { formatBytes, getDetectedFileLabel, type FileDetectionResult } from '../utils/fileDetect';
 import { CategoryIcon, getCategoryTint } from './CategoryIcon';
 
 export interface DroppedFilePayload {
@@ -68,40 +68,6 @@ export function HomeDashboard({
     }
   });
 
-  // Global Ctrl+V paste handler when on Home Dashboard
-  useEffect(() => {
-    const onPaste = (e: ClipboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        if (item.kind === 'file') {
-          const f = item.getAsFile();
-          if (f) {
-            e.preventDefault();
-            onDroppedPayload(f);
-            return;
-          }
-        }
-      }
-      const text = e.clipboardData?.getData('text/plain');
-      if (text && text.trim().length > 0) {
-        const trimmed = text.trim();
-        const looksJson =
-          (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
-          (trimmed.startsWith('[') && trimmed.endsWith(']'));
-        const fileName = looksJson ? 'pasted.json' : 'pasted.txt';
-        const mime = looksJson ? 'application/json' : 'text/plain';
-        const file = new File([text], fileName, { type: mime });
-        onDroppedPayload(file);
-      }
-    };
-    window.addEventListener('paste', onPaste);
-    return () => window.removeEventListener('paste', onPaste);
-  }, [onDroppedPayload]);
-
   const handleFiles = (files: FileList | null) => {
     if (!files || files.length === 0) return;
     onDroppedPayload(files[0]);
@@ -142,7 +108,7 @@ export function HomeDashboard({
         </aside>
       )}
       {/* Hero + Universal Dropzone */}
-      <section aria-label="Jellyboo Workspace" className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+      <section aria-label={tr(lang, 'Jellyboo Workspace', 'Jellyboo 工作台')} className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
         <div className="lg:col-span-7 flex flex-col justify-between py-2 space-y-8">
           <div className="space-y-5">
             <p className="text-xs sm:text-sm font-medium text-jk-muted">
@@ -182,7 +148,7 @@ export function HomeDashboard({
 
         {/* Universal File Dropzone */}
         <div
-          aria-label="Universal file dropzone"
+          aria-label={tr(lang, 'Universal file dropzone', '通用文件拖放区')}
           onDragOver={(e) => {
             e.preventDefault();
             setIsDragging(true);
@@ -190,6 +156,7 @@ export function HomeDashboard({
           onDragLeave={() => setIsDragging(false)}
           onDrop={(e) => {
             e.preventDefault();
+            e.stopPropagation();
             setIsDragging(false);
             handleFiles(e.dataTransfer.files);
           }}
@@ -259,7 +226,7 @@ export function HomeDashboard({
                     )}
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-jk-brand">
-                        {copy.detectedFile} · {detectedInfo.label}
+                        {copy.detectedFile} · {getDetectedFileLabel(detectedInfo, lang)}
                       </p>
                       <p className="text-sm font-semibold text-jk-primary truncate">
                         {droppedPayload.file.name}
@@ -359,7 +326,7 @@ export function HomeDashboard({
       </section>
 
       {/* Workspace: Recent Tools & Favorites */}
-      <section id="workspace" aria-label="Your workspace" className="grid grid-cols-1 md:grid-cols-2 gap-6 scroll-mt-20">
+      <section id="workspace" aria-label={tr(lang, 'Your workspace', '我的工作区')} className="grid grid-cols-1 md:grid-cols-2 gap-6 scroll-mt-20">
         {/* Recent */}
         <div className="rounded-2xl border border-jk-subtle bg-jk-surface p-6 space-y-4">
           <div className="flex items-start justify-between gap-4">
@@ -771,7 +738,7 @@ export function HomeDashboard({
           <p className="font-display text-base font-bold text-jk-primary">Jellyboo.</p>
           <p className="text-xs text-jk-muted mt-0.5">{copy.footerTagline}</p>
         </div>
-        <nav aria-label="Footer categories" className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-jk-muted">
+        <nav aria-label={tr(lang, 'Footer categories', '页脚分类导航')} className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-jk-muted">
           {CATEGORIES.map((cat) => (
             <a
               key={cat.id}

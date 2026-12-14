@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Download } from "lucide-react";
 import type { Lang } from "../data/catalog";
+import { tr } from "../data/i18n";
 import { downloadBlob, downloadText } from "../utils/browserHelpers";
 import {
   contrastRatio,
@@ -30,6 +31,12 @@ With zero uploads, private documents stay on your local disk.
 
 Built for speed, clarity, and everyday engineering.`;
 
+const SAMPLE_TEXT_ZH = `Jellyboo 可在浏览器标签页中直接运行每一项工作流。
+
+借助零上传设计，私密文档始终保留在您的本地设备上。
+
+专为速度、清晰度与日常效率而打造。`;
+
 const SAMPLE_MD = `# Jellyboo Release Notes
 
 Everything runs **locally** in your browser with *zero server uploads*.
@@ -39,6 +46,16 @@ Everything runs **locally** in your browser with *zero server uploads*.
 - Visit [Jellyboo](https://jellyboo.org) anytime
 
 > Privacy by architecture, not policy.`;
+
+const SAMPLE_MD_ZH = `# Jellyboo 更新说明
+
+所有操作都可在浏览器中**本地运行**，并实现*零服务器上传*。
+
+- 将任意文件拖入通用拖放区
+- 按 \`Ctrl+K\` 快速搜索工具
+- 随时访问 [Jellyboo](https://jellyboo.org)
+
+> 以架构保障隐私，而非仅靠承诺。`;
 
 const SAMPLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
   <rect width="120" height="120" rx="24" fill="#1D4ED8"/>
@@ -62,6 +79,7 @@ export function TextDesignTools({
   lang: Lang;
   initialText?: string;
 }) {
+  const t = (en: string, zh: string) => tr(lang, en, zh);
   const [text, setText] = useState(initialText ?? "");
 
   // Text tools state
@@ -107,9 +125,9 @@ export function TextDesignTools({
   }, [initialText, slug]);
 
   const handleSample = () => {
-    if (slug === "markdown-preview") setText(SAMPLE_MD);
+    if (slug === "markdown-preview") setText(lang === "zh" ? SAMPLE_MD_ZH : SAMPLE_MD);
     else if (slug === "svg-tools") setSvgCode(SAMPLE_SVG);
-    else setText(SAMPLE_TEXT);
+    else setText(lang === "zh" ? SAMPLE_TEXT_ZH : SAMPLE_TEXT);
   };
 
   const handleReset = () => {
@@ -124,8 +142,8 @@ export function TextDesignTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Text Input"
-        rightTitle="Live Metrics"
+        leftTitle={t("Text Input", "文本输入")}
+        rightTitle={t("Live Metrics", "实时统计")}
         onUseSample={handleSample}
         onReset={handleReset}
         left={
@@ -133,7 +151,10 @@ export function TextDesignTools({
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={15}
-            placeholder="Type or paste text to count words, characters, sentences, and reading time..."
+            placeholder={t(
+              "Type or paste text to count words, characters, sentences, and reading time...",
+              "输入或粘贴文本，实时统计词数、字符数、句子与阅读时长..."
+            )}
             className="w-full p-3.5 rounded-xl border border-jk-subtle dark:border-jk-control bg-jk-surface-subtle/70 dark:bg-jk-surface-subtle text-sm leading-relaxed"
           />
         }
@@ -141,14 +162,14 @@ export function TextDesignTools({
           <div className="space-y-5">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
-                { label: "Words", val: stats.words },
-                { label: "Characters", val: stats.characters },
-                { label: "No spaces", val: stats.charactersNoSpaces },
-                { label: "Sentences", val: stats.sentences },
-                { label: "Paragraphs", val: stats.paragraphs },
-                { label: "Lines", val: stats.lines },
-                { label: "Read time", val: `${stats.readingMinutes} min` },
-                { label: "Speak time", val: `${stats.speakingMinutes} min` },
+                { label: t("Words", "词数"), val: stats.words },
+                { label: t("Characters", "字符数"), val: stats.characters },
+                { label: t("No spaces", "不含空格"), val: stats.charactersNoSpaces },
+                { label: t("Sentences", "句子数"), val: stats.sentences },
+                { label: t("Paragraphs", "段落数"), val: stats.paragraphs },
+                { label: t("Lines", "行数"), val: stats.lines },
+                { label: t("Read time", "阅读时长"), val: lang === "zh" ? `${stats.readingMinutes} 分钟` : `${stats.readingMinutes} min` },
+                { label: t("Speak time", "朗读时长"), val: lang === "zh" ? `${stats.speakingMinutes} 分钟` : `${stats.speakingMinutes} min` },
               ].map((m) => (
                 <div
                   key={m.label}
@@ -167,7 +188,7 @@ export function TextDesignTools({
             {stats.topKeywords.length > 0 && (
               <div className="space-y-2 pt-2 border-t border-jk-subtle">
                 <h3 className="text-xs font-semibold text-jk-secondary dark:text-jk-muted">
-                  Top Keywords
+                  {t("Top Keywords", "高频关键词")}
                 </h3>
                 <div className="divide-y divide-jk-subtle border border-jk-subtle rounded-xl text-xs">
                   {stats.topKeywords.map((kw) => (
@@ -209,7 +230,10 @@ export function TextDesignTools({
       else if (slug === "unique-lines") {
         const res = deduplicateLinesText(text, { ignoreCase });
         output = res.output;
-        note = `${res.originalCount} lines → ${res.uniqueCount} unique (removed ${res.removedCount})`;
+        note =
+          lang === "zh"
+            ? `${res.originalCount} 行 → ${res.uniqueCount} 行（已移除 ${res.removedCount} 行重复）`
+            : `${res.originalCount} lines → ${res.uniqueCount} unique (removed ${res.removedCount})`;
       } else if (slug === "case-converter") {
         output = convertCaseText(text, caseStyle);
       } else {
@@ -220,11 +244,11 @@ export function TextDesignTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Source Text & Options"
-        rightTitle="Transformed Text"
+        leftTitle={t("Source Text & Options", "源文本与选项")}
+        rightTitle={t("Transformed Text", "转换结果")}
         onUseSample={handleSample}
         onReset={handleReset}
-        rightActions={output && <CopyButton text={output} />}
+        rightActions={output && <CopyButton text={output} lang={lang} />}
         left={
           <div className="space-y-3">
             {slug === "sort-lines" && (
@@ -233,11 +257,11 @@ export function TextDesignTools({
                   [
                     ["az", "A → Z"],
                     ["za", "Z → A"],
-                    ["numeric-asc", "Numeric ↑"],
-                    ["numeric-desc", "Numeric ↓"],
-                    ["length-asc", "Shortest"],
-                    ["length-desc", "Longest"],
-                    ["reverse", "Reverse"],
+                    ["numeric-asc", t("Numeric ↑", "数值升序 ↑")],
+                    ["numeric-desc", t("Numeric ↓", "数值降序 ↓")],
+                    ["length-asc", t("Shortest", "按长度升序")],
+                    ["length-desc", t("Longest", "按长度降序")],
+                    ["reverse", t("Reverse", "倒序排列")],
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -264,7 +288,7 @@ export function TextDesignTools({
                   onChange={(e) => setIgnoreCase(e.target.checked)}
                   className="rounded accent-jk-brand"
                 />
-                <span>Ignore case when comparing duplicates</span>
+                <span>{t("Ignore case when comparing duplicates", "去重时忽略大小写")}</span>
               </label>
             )}
 
@@ -272,10 +296,10 @@ export function TextDesignTools({
               <div className="flex flex-wrap gap-1.5">
                 {(
                   [
-                    ["upper", "UPPERCASE"],
-                    ["lower", "lowercase"],
-                    ["title", "Title Case"],
-                    ["sentence", "Sentence case"],
+                    ["upper", t("UPPERCASE", "全大写 UPPER")],
+                    ["lower", t("lowercase", "全小写 lower")],
+                    ["title", t("Title Case", "首字母大写")],
+                    ["sentence", t("Sentence case", "句首大写")],
                     ["camel", "camelCase"],
                     ["pascal", "PascalCase"],
                     ["snake", "snake_case"],
@@ -303,12 +327,12 @@ export function TextDesignTools({
               <div className="grid grid-cols-2 gap-2 text-xs">
                 {(
                   [
-                    ["trimLines", "Trim line whitespace"],
-                    ["collapseSpaces", "Collapse double spaces"],
-                    ["collapseBlankLines", "Collapse blank lines"],
-                    ["stripHtml", "Strip HTML tags"],
-                    ["stripUrls", "Remove URLs"],
-                    ["normalizeQuotes", "Normalize smart quotes"],
+                    ["trimLines", t("Trim line whitespace", "清除行首尾空格")],
+                    ["collapseSpaces", t("Collapse double spaces", "合并多余空格")],
+                    ["collapseBlankLines", t("Collapse blank lines", "合并多余空行")],
+                    ["stripHtml", t("Strip HTML tags", "剥离 HTML 标签")],
+                    ["stripUrls", t("Remove URLs", "移除网址 URL")],
+                    ["normalizeQuotes", t("Normalize smart quotes", "统一中英文引号")],
                   ] as const
                 ).map(([k, label]) => (
                   <label
@@ -333,7 +357,7 @@ export function TextDesignTools({
               value={text}
               onChange={(e) => setText(e.target.value)}
               rows={12}
-              placeholder="Paste or type text here..."
+              placeholder={t("Paste or type text here...", "在此粘贴或输入文本...")}
               className="w-full p-3.5 rounded-xl border border-jk-subtle dark:border-jk-control bg-jk-surface-subtle/70 dark:bg-jk-surface-subtle text-sm"
             />
           </div>
@@ -346,7 +370,7 @@ export function TextDesignTools({
               </p>
             )}
             <pre className="p-4 rounded-xl border border-jk-subtle bg-jk-surface-subtle text-sm whitespace-pre-wrap min-h-[260px]">
-              {output || "Output will appear here..."}
+              {output || t("Output will appear here...", "转换结果将显示在这里...")}
             </pre>
           </div>
         }
@@ -360,21 +384,21 @@ export function TextDesignTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Markdown Source"
-        rightTitle="Sanitized Preview"
+        leftTitle={t("Markdown Source", "Markdown 源码")}
+        rightTitle={t("Sanitized Preview", "安全 HTML 预览")}
         onUseSample={handleSample}
         onReset={handleReset}
         rightActions={
           html && (
             <>
-              <CopyButton text={html} label="Copy HTML" />
+              <CopyButton text={html} label={t("Copy HTML", "复制 HTML")} lang={lang} />
               <button
                 type="button"
                 onClick={() => downloadText(html, "document.html", "text/html")}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-jk-brand text-jk-on-brand text-xs font-medium"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Save HTML</span>
+                <span>{t("Save HTML", "保存 HTML")}</span>
               </button>
             </>
           )
@@ -384,7 +408,7 @@ export function TextDesignTools({
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={16}
-            placeholder="# Write Markdown here..."
+            placeholder={t("# Write Markdown here...", "# 在此编写 Markdown...")}
             className="w-full p-3.5 rounded-xl border border-jk-subtle dark:border-jk-control bg-jk-surface-subtle/70 dark:bg-jk-surface-subtle font-mono text-xs leading-relaxed"
           />
         }
@@ -396,8 +420,10 @@ export function TextDesignTools({
             />
           ) : (
             <div className="rounded-xl border border-dashed border-jk-subtle dark:border-jk-control p-10 text-center text-sm text-jk-muted">
-              Write Markdown on the left (or click "Use sample") to preview
-              sanitized HTML.
+              {t(
+                'Write Markdown on the left (or click "Use sample") to preview sanitized HTML.',
+                '在左侧编写 Markdown（或点击“加载示例”）即可实时预览 HTML。'
+              )}
             </div>
           )
         }
@@ -418,8 +444,8 @@ export function TextDesignTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Color Picker & Sliders"
-        rightTitle="Converted Tokens"
+        leftTitle={t("Color Picker & Sliders", "取色器与滑块")}
+        rightTitle={t("Converted Tokens", "转换色值")}
         onReset={handleReset}
         left={
           <div className="space-y-4">
@@ -428,14 +454,14 @@ export function TextDesignTools({
                 type="color"
                 value={normHex}
                 onChange={(e) => setHex(e.target.value)}
-                aria-label="Color picker"
+                aria-label={t("Color picker", "颜色选择器")}
                 className="w-14 h-12 rounded-xl border border-jk-subtle dark:border-jk-control cursor-pointer"
               />
               <input
                 type="text"
                 value={hex}
                 onChange={(e) => setHex(e.target.value)}
-                aria-label="HEX input"
+                aria-label={t("HEX input", "HEX 色值输入")}
                 className="flex-1 h-11 px-3.5 rounded-xl border border-jk-subtle dark:border-jk-control bg-jk-surface dark:bg-jk-surface-subtle font-mono text-sm uppercase"
               />
             </div>
@@ -444,19 +470,19 @@ export function TextDesignTools({
               {(
                 [
                   [
-                    "Hue",
+                    t("Hue", "色相 (Hue)"),
                     hsl.h,
                     360,
                     (v: number) => setHex(rgbToHex(hslToRgb({ ...hsl, h: v }))),
                   ],
                   [
-                    "Saturation",
+                    t("Saturation", "饱和度 (Saturation)"),
                     hsl.s,
                     100,
                     (v: number) => setHex(rgbToHex(hslToRgb({ ...hsl, s: v }))),
                   ],
                   [
-                    "Lightness",
+                    t("Lightness", "亮度 (Lightness)"),
                     hsl.l,
                     100,
                     (v: number) => setHex(rgbToHex(hslToRgb({ ...hsl, l: v }))),
@@ -493,7 +519,7 @@ export function TextDesignTools({
                 { label: "RGB", val: rgbStr },
                 { label: "HSL", val: hslStr },
                 { label: "CMYK", val: cmykStr },
-                { label: "CSS Variable", val: `--accent-color: ${normHex};` },
+                { label: t("CSS Variable", "CSS 变量"), val: `--accent-color: ${normHex};` },
               ].map((r) => (
                 <div
                   key={r.label}
@@ -505,7 +531,7 @@ export function TextDesignTools({
                       {r.val}
                     </p>
                   </div>
-                  <CopyButton text={r.val} />
+                  <CopyButton text={r.val} lang={lang} />
                 </div>
               ))}
             </div>
@@ -528,24 +554,30 @@ export function TextDesignTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Gradient Controls"
-        rightTitle="Live Preview & CSS"
-        rightActions={<CopyButton text={snippet} label="Copy CSS" />}
+        leftTitle={t("Gradient Controls", "渐变参数")}
+        rightTitle={t("Live Preview & CSS", "实时预览与 CSS")}
+        rightActions={<CopyButton text={snippet} label={t("Copy CSS", "复制 CSS")} lang={lang} />}
         left={
           <div className="space-y-4">
             <div className="flex gap-2">
-              {(["linear", "radial", "conic"] as const).map((t) => (
+              {(
+                [
+                  ["linear", t("Linear", "线性渐变")],
+                  ["radial", t("Radial", "径向渐变")],
+                  ["conic", t("Conic", "锥形渐变")],
+                ] as const
+              ).map(([id, label]) => (
                 <button
-                  key={t}
+                  key={id}
                   type="button"
-                  onClick={() => setGradType(t)}
-                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold capitalize ${
-                    gradType === t
+                  onClick={() => setGradType(id)}
+                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${
+                    gradType === id
                       ? "border-jk-brand bg-jk-brand-subtle text-jk-brand"
                       : "border-jk-subtle dark:border-jk-control"
                   }`}
                 >
-                  {t}
+                  {label}
                 </button>
               ))}
             </div>
@@ -553,7 +585,7 @@ export function TextDesignTools({
             {gradType !== "radial" && (
               <label className="block space-y-1">
                 <div className="flex justify-between text-xs text-jk-secondary dark:text-jk-muted">
-                  <span>Angle</span>
+                  <span>{t("Angle", "角度")}</span>
                   <span className="font-mono">{gradAngle}°</span>
                 </div>
                 <input
@@ -569,7 +601,7 @@ export function TextDesignTools({
 
             <div className="grid grid-cols-2 gap-3">
               <label className="block space-y-1">
-                <span className="text-xs text-jk-muted">Start color</span>
+                <span className="text-xs text-jk-muted">{t("Start color", "起始颜色")}</span>
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
@@ -586,7 +618,7 @@ export function TextDesignTools({
                 </div>
               </label>
               <label className="block space-y-1">
-                <span className="text-xs text-jk-muted">End color</span>
+                <span className="text-xs text-jk-muted">{t("End color", "结束颜色")}</span>
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
@@ -629,18 +661,18 @@ export function TextDesignTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Shadow Parameters"
-        rightTitle="Preview & CSS"
-        rightActions={<CopyButton text={snippet} label="Copy CSS" />}
+        leftTitle={t("Shadow Parameters", "阴影参数")}
+        rightTitle={t("Preview & CSS", "效果预览与 CSS")}
+        rightActions={<CopyButton text={snippet} label={t("Copy CSS", "复制 CSS")} lang={lang} />}
         left={
           <div className="space-y-3">
             {(
               [
-                ["Offset X", "x", -40, 40, "px"],
-                ["Offset Y", "y", -40, 60, "px"],
-                ["Blur Radius", "blur", 0, 100, "px"],
-                ["Spread Radius", "spread", -30, 30, "px"],
-                ["Opacity", "opacity", 0, 100, "%"],
+                [t("Offset X", "水平偏移 X"), "x", -40, 40, "px"],
+                [t("Offset Y", "垂直偏移 Y"), "y", -40, 60, "px"],
+                [t("Blur Radius", "模糊半径"), "blur", 0, 100, "px"],
+                [t("Spread Radius", "扩散半径"), "spread", -30, 30, "px"],
+                [t("Opacity", "不透明度"), "opacity", 0, 100, "%"],
               ] as const
             ).map(([label, key, min, max, unit]) => (
               <label key={key} className="block space-y-1">
@@ -675,7 +707,7 @@ export function TextDesignTools({
                 className="w-44 h-28 rounded-2xl bg-jk-surface dark:bg-jk-surface-subtle border border-jk-subtle/70 dark:border-jk-control flex items-center justify-center text-xs font-semibold text-jk-secondary dark:text-jk-muted"
                 style={{ boxShadow: cssShadow }}
               >
-                Elevated Surface
+                {t("Elevated Surface", "浮层卡片预览")}
               </div>
             </div>
             <pre className="p-3.5 rounded-xl border border-jk-subtle bg-jk-surface-subtle font-mono text-xs overflow-auto">
@@ -697,14 +729,14 @@ export function TextDesignTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Foreground & Background"
-        rightTitle="WCAG 2.1 Result"
+        leftTitle={t("Foreground & Background", "前景色与背景色")}
+        rightTitle={t("WCAG 2.1 Result", "WCAG 2.1 对比度结果")}
         onReset={handleReset}
         left={
           <div className="space-y-4">
             <label className="block space-y-1">
               <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">
-                Foreground (Text)
+                {t("Foreground (Text)", "前景色（文字）")}
               </span>
               <div className="flex gap-2">
                 <input
@@ -723,7 +755,7 @@ export function TextDesignTools({
             </label>
             <label className="block space-y-1">
               <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">
-                Background
+                {t("Background", "背景色")}
               </span>
               <div className="flex gap-2">
                 <input
@@ -750,7 +782,7 @@ export function TextDesignTools({
               }}
               className="px-3 py-1.5 rounded-lg border border-jk-subtle dark:border-jk-control text-xs font-medium"
             >
-              Swap colors
+              {t("Swap colors", "互换前背景色")}
             </button>
           </div>
         }
@@ -761,42 +793,44 @@ export function TextDesignTools({
               style={{ backgroundColor: bgHex, color: hex }}
             >
               <p className="text-xl font-bold">
-                Large Headline Preview (20px Bold)
+                {t("Large Headline Preview (20px Bold)", "大号标题预览（20px 粗体）")}
               </p>
               <p className="text-sm">
-                Normal body copy contrast preview to verify real-world
-                legibility.
+                {t(
+                  "Normal body copy contrast preview to verify real-world legibility.",
+                  "常规正文文字对比度预览，用于验证实际可读性。"
+                )}
               </p>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div className="p-3 rounded-xl border border-jk-subtle">
-                <span className="text-jk-muted">Contrast Ratio</span>
+                <span className="text-jk-muted">{t("Contrast Ratio", "对比度")}</span>
                 <p className="font-mono text-lg font-bold tabular-nums mt-0.5">
                   {ratio}:1
                 </p>
               </div>
               <div className="p-3 rounded-xl border border-jk-subtle">
-                <span className="text-jk-muted">AA Normal</span>
+                <span className="text-jk-muted">{t("AA Normal", "AA 常规文本")}</span>
                 <p
                   className={`font-bold mt-1 ${aaNormal ? "text-jk-success" : "text-jk-danger"}`}
                 >
-                  {aaNormal ? "PASS" : "FAIL"}
+                  {aaNormal ? t("PASS", "通过") : t("FAIL", "不通过")}
                 </p>
               </div>
               <div className="p-3 rounded-xl border border-jk-subtle">
-                <span className="text-jk-muted">AAA Normal</span>
+                <span className="text-jk-muted">{t("AAA Normal", "AAA 常规文本")}</span>
                 <p
                   className={`font-bold mt-1 ${aaaNormal ? "text-jk-success" : "text-jk-danger"}`}
                 >
-                  {aaaNormal ? "PASS" : "FAIL"}
+                  {aaaNormal ? t("PASS", "通过") : t("FAIL", "不通过")}
                 </p>
               </div>
               <div className="p-3 rounded-xl border border-jk-subtle">
-                <span className="text-jk-muted">AA Large</span>
+                <span className="text-jk-muted">{t("AA Large", "AA 大号文本")}</span>
                 <p
                   className={`font-bold mt-1 ${aaLarge ? "text-jk-success" : "text-jk-danger"}`}
                 >
-                  {aaLarge ? "PASS" : "FAIL"}
+                  {aaLarge ? t("PASS", "通过") : t("FAIL", "不通过")}
                 </p>
               </div>
             </div>
@@ -817,10 +851,10 @@ export function TextDesignTools({
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Base Color & Harmony"
-        rightTitle="Generated Scale"
+        leftTitle={t("Base Color & Harmony", "基色与配色方案")}
+        rightTitle={t("Generated Scale", "生成色阶")}
         rightActions={
-          <CopyButton text={`:root {\n${cssVars}\n}`} label="Copy CSS vars" />
+          <CopyButton text={`:root {\n${cssVars}\n}`} label={t("Copy CSS vars", "复制 CSS 变量")} lang={lang} />
         }
         left={
           <div className="space-y-4">
@@ -840,19 +874,24 @@ export function TextDesignTools({
             </div>
             <div className="flex flex-wrap gap-1.5">
               {(
-                ["analogous", "complementary", "triadic", "split"] as const
-              ).map((m) => (
+                [
+                  ["analogous", t("Analogous", "邻近色")],
+                  ["complementary", t("Complementary", "互补色")],
+                  ["triadic", t("Triadic", "三元色")],
+                  ["split", t("Split", "分裂互补色")],
+                ] as const
+              ).map(([m, label]) => (
                 <button
                   key={m}
                   type="button"
                   onClick={() => setHarmonyMode(m)}
-                  className={`px-2.5 py-1 rounded-lg border text-xs font-medium capitalize ${
+                  className={`px-2.5 py-1 rounded-lg border text-xs font-medium ${
                     harmonyMode === m
                       ? "border-jk-brand bg-jk-brand-subtle text-jk-brand"
                       : "border-jk-subtle dark:border-jk-control"
                   }`}
                 >
-                  {m}
+                  {label}
                 </button>
               ))}
             </div>
@@ -894,7 +933,8 @@ export function TextDesignTools({
                 <CopyButton
                   text={s.hex}
                   iconOnly
-                  accessibleLabel={`Copy color ${s.hex}`}
+                  accessibleLabel={lang === "zh" ? `复制颜色 ${s.hex}` : `Copy color ${s.hex}`}
+                  lang={lang}
                 />
               </div>
             ))}
@@ -926,21 +966,21 @@ export function TextDesignTools({
   return (
     <ToolFrame
       lang={lang}
-      leftTitle="SVG Markup"
-      rightTitle="Vector Preview"
+      leftTitle={t("SVG Markup", "SVG 代码")}
+      rightTitle={t("Vector Preview", "矢量预览")}
       onUseSample={handleSample}
       onReset={() => setSvgCode("")}
       rightActions={
         svgCode.trim() && (
           <>
-            <CopyButton text={svgCode} label="Copy SVG" />
+            <CopyButton text={svgCode} label={t("Copy SVG", "复制 SVG")} lang={lang} />
             <button
               type="button"
               onClick={exportSvgPng}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-jk-brand text-jk-on-brand text-xs font-medium"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Export PNG</span>
+              <span>{t("Export PNG", "导出 PNG")}</span>
             </button>
           </>
         )
@@ -957,7 +997,7 @@ export function TextDesignTools({
                 if (f) setSvgCode(await f.text());
               }}
             />
-            <span>Open .svg</span>
+            <span>{t("Open .svg", "打开 .svg")}</span>
           </label>
           <textarea
             value={svgCode}
@@ -972,13 +1012,13 @@ export function TextDesignTools({
           {svgCode.trim() ? (
             <img
               src={`data:image/svg+xml;utf8,${encodeURIComponent(svgCode)}`}
-              alt="SVG vector preview"
+              alt={t("SVG vector preview", "SVG 矢量预览")}
               referrerPolicy="no-referrer"
               className="max-w-full max-h-64"
             />
           ) : (
             <span className="text-sm text-jk-muted">
-              Paste or open an SVG file on the left.
+              {t("Paste or open an SVG file on the left.", "请在左侧粘贴或打开 SVG 文件。")}
             </span>
           )}
         </div>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, Copy, RotateCcw, Sparkles, Upload } from 'lucide-react';
 import type { Lang } from '../data/catalog';
-import { UI_COPY } from '../data/i18n';
+import { UI_COPY, tr } from '../data/i18n';
 
 function AnimatedHeight({ children }: { children: ReactNode }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -145,28 +145,41 @@ export function ToolFrame({
 
 export function CopyButton({
   text,
-  label = 'Copy',
+  label,
   iconOnly = false,
   accessibleLabel,
+  lang = 'en',
 }: {
   text: string;
   label?: string;
   iconOnly?: boolean;
   accessibleLabel?: string;
+  lang?: Lang;
 }) {
   const [copied, setCopied] = useState(false);
   const [status, setStatus] = useState('');
+  const resolvedLabel = label ?? tr(lang, 'Copy', '复制');
 
   const handleCopy = async () => {
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      setStatus(`${accessibleLabel ?? label} copied`);
+      setStatus(
+        lang === 'zh'
+          ? `已复制${accessibleLabel ?? resolvedLabel}`
+          : `${accessibleLabel ?? resolvedLabel} copied`
+      );
       setTimeout(() => setCopied(false), 1500);
     } catch {
       setCopied(false);
-      setStatus('Copy failed. Select the text and copy it manually.');
+      setStatus(
+        tr(
+          lang,
+          'Copy failed. Select the text and copy it manually.',
+          '复制失败，请手动选中文本复制。'
+        )
+      );
     }
   };
 
@@ -176,11 +189,11 @@ export function CopyButton({
         type="button"
         onClick={handleCopy}
         disabled={!text}
-        aria-label={iconOnly ? accessibleLabel ?? label : undefined}
+        aria-label={iconOnly ? accessibleLabel ?? resolvedLabel : undefined}
         className={`inline-flex items-center gap-1.5 min-h-9 ${iconOnly ? 'w-9 justify-center px-0' : 'px-3'} py-1.5 rounded-lg border border-jk-subtle dark:border-jk-control bg-jk-surface text-xs font-medium text-jk-secondary dark:text-jk-muted hover:bg-jk-surface-subtle dark:hover:bg-jk-surface-subtle disabled:cursor-not-allowed disabled:opacity-40 transition-colors whitespace-nowrap`}
       >
         {copied ? <Check className="w-3.5 h-3.5 text-jk-success" /> : <Copy className="w-3.5 h-3.5" />}
-        {!iconOnly && <span>{copied ? 'Copied' : label}</span>}
+        {!iconOnly && <span>{copied ? tr(lang, 'Copied', '已复制') : resolvedLabel}</span>}
       </button>
       <span className="sr-only" role="status" aria-live="polite">{status}</span>
     </>
@@ -211,6 +224,7 @@ export function FileDropBox({
       onDragLeave={() => setDragging(false)}
       onDrop={(e) => {
         e.preventDefault();
+        e.stopPropagation();
         setDragging(false);
         const list = Array.from(e.dataTransfer.files);
         if (list.length > 0) onFiles(list);

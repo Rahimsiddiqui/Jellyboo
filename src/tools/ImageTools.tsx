@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import JSZip from 'jszip';
-import { Download, FlipHorizontal, FlipVertical, Package, RotateCw } from 'lucide-react';
+import { Download, FlipHorizontal, FlipVertical, Loader2, Package, RotateCw, X } from 'lucide-react';
 import type { Lang } from '../data/catalog';
+import { tr } from '../data/i18n';
 import { createSampleImageFile, downloadBlob } from '../utils/browserHelpers';
 import { formatBytes } from '../utils/fileDetect';
 import { parseHex, rgbToHex, rgbToHsl } from '../utils/designMath';
@@ -46,9 +47,37 @@ function canvasToBlob(canvas: HTMLCanvasElement, mime: string, quality: number):
 }
 
 export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
+  const t = (en: string, zh: string) => tr(lang, en, zh);
   const [files, setFiles] = useState<File[]>([]);
   const [results, setResults] = useState<ProcessedImage[]>([]);
   const [busy, setBusy] = useState(false);
+  const [processError, setProcessError] = useState<string | null>(null);
+  const activeUrlsRef = useRef<string[]>([]);
+
+  const revokeUrls = useCallback((urls: string[]) => {
+    for (const u of urls) {
+      try {
+        URL.revokeObjectURL(u);
+      } catch {
+        // ignore already-revoked URLs
+      }
+    }
+  }, []);
+
+  const replaceActiveUrls = useCallback(
+    (nextUrls: string[]) => {
+      revokeUrls(activeUrlsRef.current);
+      activeUrlsRef.current = nextUrls;
+    },
+    [revokeUrls]
+  );
+
+  useEffect(() => {
+    return () => {
+      revokeUrls(activeUrlsRef.current);
+      activeUrlsRef.current = [];
+    };
+  }, [revokeUrls]);
 
   // Compress / Convert / Resize options
   const [format, setFormat] = useState<'keep' | 'image/jpeg' | 'image/webp' | 'image/png'>(
@@ -104,8 +133,10 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
   };
 
   const handleReset = () => {
+    replaceActiveUrls([]);
     setFiles([]);
     setResults([]);
+    setProcessError(null);
     setQuality(80);
     setTargetKb('');
     setMaxWidth('');
@@ -125,43 +156,67 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
   useEffect(() => {
     if (files.length === 0) {
       setOrigDims(null);
+      replaceActiveUrls([]);
       setResults([]);
+      setProcessError(null);
       return;
     }
     let cancelled = false;
-    loadImgFromFile(files[0]).then((img) => {
-      if (cancelled) return;
-      setOrigDims({ w: img.naturalWidth, h: img.naturalHeight });
-      if (slug === 'image-resize' && files.length === 1) {
-        setTargetWidth(img.naturalWidth);
-        setTargetHeight(img.naturalHeight);
-      }
-      URL.revokeObjectURL(img.src);
-    }).catch(() => {});
+    loadImgFromFile(files[0])
+      .then((img) => {
+        if (cancelled) {
+          URL.revokeObjectURL(img.src);
+          return;
+        }
+        setOrigDims({ w: img.naturalWidth, h: img.naturalHeight });
+        if (slug === 'image-resize' && files.length === 1) {
+          setTargetWidth(img.naturalWidth);
+          setTargetHeight(img.naturalHeight);
+        }
+        URL.revokeObjectURL(img.src);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [files, slug]);
+  }, [files, slug, replaceActiveUrls]);
 
   // Process images whenever files or parameters change (except color-picker)
   useEffect(() => {
-    if (files.length === 0 || slug === 'image-color-picker') return;
+    if (files.length === 0 || slug === 'image-color-picker') {
+      setBusy(false);
+      return;
+    }
     let cancelled = false;
+    setBusy(true);
+    setProcessError(null);
 
     const run = async () => {
-      setBusy(true);
       const nextResults: ProcessedImage[] = [];
+      const createdUrls: string[] = [];
+      let failedCount = 0;
 
-      for (const file of files) {
+      for (let idx = 0; idx < files.length; idx++) {
+        const file = files[idx];
+        if (cancelled) break;
+        let origUrl = '';
         try {
           const img = await loadImgFromFile(file);
-          const origUrl = img.src;
+          origUrl = img.src;
+          if (cancelled) {
+            URL.revokeObjectURL(origUrl);
+            break;
+          }
           const ow = img.naturalWidth;
           const oh = img.naturalHeight;
 
           const canvas = document.createElement('canvas');
           const ctx = canvas.getContext('2d');
-          if (!ctx) continue;
+          if (!ctx) {
+            URL.revokeObjectURL(origUrl);
+            failedCount++;
+            continue;
+          }
 
           let outW = ow;
           let outH = oh;
@@ -220,6 +275,14 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
             ctx.drawImage(img, 0, 0);
           }
 
+          const keepOrigUrl = slug === 'image-compress' && idx === 0;
+          if (keepOrigUrl) {
+            createdUrls.push(origUrl);
+          } else {
+            URL.revokeObjectURL(origUrl);
+            origUrl = '';
+          }
+
           let outMime =
             format === 'keep'
               ? file.type === 'image/png' || file.type === 'image/webp' || file.type === 'image/jpeg'
@@ -242,6 +305,7 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
             let lo = 0.08;
             let hi = 0.96;
             for (let iter = 0; iter < 7; iter++) {
+              if (cancelled) break;
               const mid = (lo + hi) / 2;
               const trial = await canvasToBlob(canvas, searchMime, mid);
               blob = trial;
@@ -251,9 +315,12 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
             outMime = searchMime;
           }
 
+          if (cancelled) break;
+
           const ext = outMime === 'image/jpeg' ? 'jpg' : outMime === 'image/webp' ? 'webp' : 'png';
           const base = file.name.replace(/\.[^.]+$/, '');
           const outputUrl = URL.createObjectURL(blob);
+          createdUrls.push(outputUrl);
 
           nextResults.push({
             name: `${base}.${ext}`,
@@ -268,14 +335,28 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
             blob,
           });
         } catch {
-          // ignore broken image
+          if (origUrl) URL.revokeObjectURL(origUrl);
+          failedCount++;
         }
       }
 
-      if (!cancelled) {
-        setResults(nextResults);
-        setBusy(false);
+      if (cancelled) {
+        revokeUrls(createdUrls);
+        return;
       }
+
+      replaceActiveUrls(createdUrls);
+      setResults(nextResults);
+      if (failedCount > 0 && nextResults.length === 0) {
+        setProcessError(
+          tr(
+            lang,
+            'Could not decode the selected image file.',
+            '无法解码所选图片文件，请确认格式有效。'
+          )
+        );
+      }
+      setBusy(false);
     };
 
     const timer = setTimeout(run, 80);
@@ -305,38 +386,49 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
     grayscale,
     sepia,
     blurPx,
+    lang,
+    replaceActiveUrls,
+    revokeUrls,
   ]);
 
   // Draw image onto picker canvas & compute dominant palette
   useEffect(() => {
     if (slug !== 'image-color-picker' || files.length === 0) return;
     let cancelled = false;
-    loadImgFromFile(files[0]).then((img) => {
-      if (cancelled || !pickerCanvasRef.current) return;
-      const canvas = pickerCanvasRef.current;
-      const maxW = 540;
-      const scale = Math.min(1, maxW / img.naturalWidth);
-      canvas.width = Math.round(img.naturalWidth * scale);
-      canvas.height = Math.round(img.naturalHeight * scale);
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-      const buckets = new Map<string, number>();
-      for (let i = 0; i < data.length; i += 4 * 16) {
-        const r = Math.round(data[i] / 32) * 32;
-        const g = Math.round(data[i + 1] / 32) * 32;
-        const b = Math.round(data[i + 2] / 32) * 32;
-        const hex = rgbToHex({ r, g, b });
-        buckets.set(hex, (buckets.get(hex) ?? 0) + 1);
-      }
-      const top = Array.from(buckets.entries())
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 6)
-        .map(([hex]) => hex);
-      setDominantColors(top);
-      URL.revokeObjectURL(img.src);
-    });
+    loadImgFromFile(files[0])
+      .then((img) => {
+        if (cancelled || !pickerCanvasRef.current) {
+          URL.revokeObjectURL(img.src);
+          return;
+        }
+        const canvas = pickerCanvasRef.current;
+        const maxW = 540;
+        const scale = Math.min(1, maxW / img.naturalWidth);
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(img.src);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        const buckets = new Map<string, number>();
+        for (let i = 0; i < data.length; i += 4 * 16) {
+          const r = Math.round(data[i] / 32) * 32;
+          const g = Math.round(data[i + 1] / 32) * 32;
+          const b = Math.round(data[i + 2] / 32) * 32;
+          const hex = rgbToHex({ r, g, b });
+          buckets.set(hex, (buckets.get(hex) ?? 0) + 1);
+        }
+        const top = Array.from(buckets.entries())
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 6)
+          .map(([hex]) => hex);
+        setDominantColors(top);
+        URL.revokeObjectURL(img.src);
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -373,16 +465,16 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
     return (
       <ToolFrame
         lang={lang}
-        leftTitle="Image Canvas"
-        rightTitle="Sampled Colors"
+        leftTitle={t('Image Canvas', '图片画布')}
+        rightTitle={t('Sampled Colors', '取色结果')}
         onUseSample={handleUseSample}
         onReset={handleReset}
         left={
           <div className="space-y-4">
             <FileDropBox
               accept="image/*"
-              title="Choose an image to sample"
-              subtitle="Click any pixel on the canvas below to copy its color"
+              title={t('Choose an image to sample', '选择要取色的图片')}
+              subtitle={t('Click any pixel on the canvas below to copy its color', '点击下方画布任意像素即可读取色值')}
               onFiles={(f) => setFiles([f[0]])}
             />
             {files.length > 0 && (
@@ -416,7 +508,7 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                   <span className="font-mono text-base font-bold text-jk-primary">
                     {pickedHex}
                   </span>
-                  <CopyButton text={pickedHex} />
+                  <CopyButton text={pickedHex} lang={lang} />
                 </div>
                 <p className="font-mono text-xs text-jk-muted">
                   rgb({rgb.r}, {rgb.g}, {rgb.b}) · hsl({hsl.h}°, {hsl.s}%, {hsl.l}%)
@@ -427,7 +519,7 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
             {dominantColors.length > 0 && (
               <div className="space-y-2.5 pt-2 border-t border-jk-subtle">
                 <h3 className="text-xs font-semibold text-jk-secondary dark:text-jk-muted">
-                  Dominant Palette
+                  {t('Dominant Palette', '主色调色板')}
                 </h3>
                 <div className="grid grid-cols-3 gap-2.5">
                   {dominantColors.map((hex) => (
@@ -456,67 +548,109 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
   return (
     <ToolFrame
       lang={lang}
-      leftTitle="Source & Controls"
-      rightTitle="Processed Output"
+      leftTitle={t('Source & Controls', '源文件与参数')}
+      rightTitle={t('Processed Output', '处理结果')}
       onUseSample={handleUseSample}
       onReset={handleReset}
       rightActions={
-        results.length > 1 ? (
-          <button
-            type="button"
-            onClick={handleDownloadZip}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-jk-brand text-jk-on-brand text-xs font-semibold hover:bg-jk-brand-hover transition-colors"
-          >
-            <Package className="w-3.5 h-3.5" />
-            <span>Download ZIP ({results.length})</span>
-          </button>
-        ) : results.length === 1 ? (
-          <button
-            type="button"
-            onClick={() => downloadBlob(results[0].blob, results[0].name)}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-jk-brand text-jk-on-brand text-xs font-semibold hover:bg-jk-brand-hover transition-colors"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Download</span>
-          </button>
-        ) : null
+        <div className="flex items-center gap-2">
+          {busy && (
+            <span
+              role="status"
+              aria-live="polite"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-jk-brand-subtle text-jk-brand text-xs font-medium"
+            >
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>{t('Processing...', '处理中...')}</span>
+            </span>
+          )}
+          {results.length > 1 ? (
+            <button
+              type="button"
+              onClick={handleDownloadZip}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-jk-brand text-jk-on-brand text-xs font-semibold hover:bg-jk-brand-hover disabled:opacity-50 transition-colors"
+            >
+              <Package className="w-3.5 h-3.5" />
+              <span>{t(`Download ZIP (${results.length})`, `打包下载 ZIP (${results.length})`)}</span>
+            </button>
+          ) : results.length === 1 ? (
+            <button
+              type="button"
+              onClick={() => downloadBlob(results[0].blob, results[0].name)}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-jk-brand text-jk-on-brand text-xs font-semibold hover:bg-jk-brand-hover disabled:opacity-50 transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>{t('Download', '下载')}</span>
+            </button>
+          ) : null}
+        </div>
       }
       left={
         <div className="space-y-5">
           <FileDropBox
             accept="image/*"
             multiple={slug === 'image-compress' || slug === 'image-resize' || slug === 'image-convert'}
-            title="Choose image(s)"
-            subtitle="Drop JPG, PNG, or WebP here, or click Use sample above"
+            title={t('Choose image(s)', '选择图片')}
+            subtitle={t('Drop JPG, PNG, or WebP here, or click Use sample above', '拖入 JPG、PNG 或 WebP 图片，或点击上方加载示例')}
             onFiles={(f) => setFiles(f)}
           />
+
+          {files.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-jk-muted">
+                <span>{t(`${files.length} file(s) queued`, `已选择 ${files.length} 个文件`)}</span>
+              </div>
+              <ul className="divide-y divide-jk-subtle border border-jk-subtle rounded-xl max-h-36 overflow-y-auto">
+                {files.map((f, idx) => (
+                  <li key={`${f.name}-${idx}`} className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs">
+                    <span className="truncate font-medium text-jk-primary">{f.name}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-jk-muted">{formatBytes(f.size)}</span>
+                      <button
+                        type="button"
+                        onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
+                        aria-label={t(`Remove ${f.name}`, `移除 ${f.name}`)}
+                        className="p-1 rounded text-jk-muted hover:text-jk-danger hover:bg-jk-danger-subtle transition-colors"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {(slug === 'image-compress' || slug === 'image-convert') && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block space-y-1.5">
-                  <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">Output format</span>
+                  <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">
+                    {t('Output format', '输出格式')}
+                  </span>
                   <select
                     value={format}
                     onChange={(e) => setFormat(e.target.value as typeof format)}
                     className="w-full h-9 px-3 rounded-lg border border-jk-subtle dark:border-jk-control bg-jk-surface dark:bg-jk-surface-subtle text-sm text-jk-primary"
                   >
-                    <option value="keep">Original (keep format)</option>
-                    <option value="image/webp">WebP (smaller)</option>
+                    <option value="keep">{t('Original (keep format)', '保持原格式')}</option>
+                    <option value="image/webp">{t('WebP (smaller)', 'WebP（体积更小）')}</option>
                     <option value="image/jpeg">JPEG</option>
-                    <option value="image/png">PNG (lossless)</option>
+                    <option value="image/png">{t('PNG (lossless)', 'PNG（无损）')}</option>
                   </select>
                 </label>
 
                 {slug === 'image-compress' && (
                   <label className="block space-y-1.5">
                     <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">
-                      Target size (KB, optional)
+                      {t('Target size (KB, optional)', '目标大小（KB，可选）')}
                     </span>
                     <input
                       type="number"
                       min={5}
-                      placeholder="Auto (e.g. 120)"
+                      placeholder={t('Auto (e.g. 120)', '自动（例如 120）')}
                       value={targetKb}
                       onChange={(e) => setTargetKb(e.target.value)}
                       className="w-full h-9 px-3 rounded-lg border border-jk-subtle dark:border-jk-control bg-jk-surface dark:bg-jk-surface-subtle text-sm font-mono text-jk-primary"
@@ -527,7 +661,7 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
 
               <label className="block space-y-1.5">
                 <div className="flex justify-between text-xs font-medium text-jk-secondary dark:text-jk-muted">
-                  <span>Quality</span>
+                  <span>{t('Quality', '压缩质量')}</span>
                   <span className="font-mono tabular-nums">{quality}%</span>
                 </div>
                 <input
@@ -543,12 +677,12 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
               {slug === 'image-compress' && (
                 <label className="block space-y-1.5">
                   <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">
-                    Max width (px, optional)
+                    {t('Max width (px, optional)', '最大宽度（像素，可选）')}
                   </span>
                   <input
                     type="number"
                     min={50}
-                    placeholder="Keep original width"
+                    placeholder={t('Keep original width', '保持原始宽度')}
                     value={maxWidth}
                     onChange={(e) => setMaxWidth(e.target.value)}
                     className="w-full h-9 px-3 rounded-lg border border-jk-subtle dark:border-jk-control bg-jk-surface dark:bg-jk-surface-subtle text-sm font-mono text-jk-primary"
@@ -561,18 +695,24 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
           {slug === 'image-resize' && (
             <div className="space-y-4">
               <div className="inline-flex p-1 rounded-lg bg-jk-surface-subtle gap-1">
-                {(['pixels', 'percent', 'preset'] as const).map((m) => (
+                {(
+                  [
+                    ['pixels', t('Pixels', '像素')],
+                    ['percent', t('Percent', '百分比')],
+                    ['preset', t('Preset', '常用预设')],
+                  ] as const
+                ).map(([m, label]) => (
                   <button
                     key={m}
                     type="button"
                     onClick={() => setResizeMode(m)}
-                    className={`px-3 py-1 rounded-md text-xs font-medium capitalize transition-colors ${
+                    className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
                       resizeMode === m
                         ? 'bg-jk-surface text-jk-primary shadow-xs'
                         : 'text-jk-secondary dark:text-jk-muted'
                     }`}
                   >
-                    {m}
+                    {label}
                   </button>
                 ))}
               </div>
@@ -580,7 +720,7 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
               {resizeMode === 'percent' ? (
                 <label className="block space-y-1.5">
                   <div className="flex justify-between text-xs font-medium text-jk-secondary dark:text-jk-muted">
-                    <span>Scale percentage</span>
+                    <span>{t('Scale percentage', '缩放比例')}</span>
                     <span className="font-mono tabular-nums">{scalePct}%</span>
                   </div>
                   <input
@@ -617,7 +757,9 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-3">
                     <label className="block space-y-1">
-                      <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">Width (px)</span>
+                      <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">
+                        {t('Width (px)', '宽度 (px)')}
+                      </span>
                       <input
                         type="number"
                         min={1}
@@ -633,7 +775,9 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                       />
                     </label>
                     <label className="block space-y-1">
-                      <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">Height (px)</span>
+                      <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">
+                        {t('Height (px)', '高度 (px)')}
+                      </span>
                       <input
                         type="number"
                         min={1}
@@ -656,7 +800,7 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                       onChange={(e) => setLockAspect(e.target.checked)}
                       className="rounded accent-jk-brand"
                     />
-                    <span>Lock aspect ratio</span>
+                    <span>{t('Lock aspect ratio', '锁定宽高比')}</span>
                   </label>
                 </div>
               )}
@@ -691,7 +835,7 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                   }`}
                 >
                   <FlipHorizontal className="w-3.5 h-3.5" />
-                  <span>Flip H</span>
+                  <span>{t('Flip H', '水平翻转')}</span>
                 </button>
                 <button
                   type="button"
@@ -703,12 +847,12 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                   }`}
                 >
                   <FlipVertical className="w-3.5 h-3.5" />
-                  <span>Flip V</span>
+                  <span>{t('Flip V', '垂直翻转')}</span>
                 </button>
               </div>
               <label className="block space-y-1.5">
                 <div className="flex justify-between text-xs font-medium text-jk-secondary dark:text-jk-muted">
-                  <span>Fine angle</span>
+                  <span>{t('Fine angle', '精细角度')}</span>
                   <span className="font-mono tabular-nums">{rotationDeg}°</span>
                 </div>
                 <input
@@ -737,13 +881,15 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                         : 'border-jk-subtle dark:border-jk-control'
                     }`}
                   >
-                    {p}
+                    {p === 'free' ? t('Free', '自由比例') : p}
                   </button>
                 ))}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-xs text-jk-muted">X Offset ({Math.round(cropRect.x * 100)}%)</span>
+                  <span className="text-xs text-jk-muted">
+                    {t('X Offset', '水平起点')} ({Math.round(cropRect.x * 100)}%)
+                  </span>
                   <input
                     type="range"
                     min={0}
@@ -755,7 +901,9 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs text-jk-muted">Y Offset ({Math.round(cropRect.y * 100)}%)</span>
+                  <span className="text-xs text-jk-muted">
+                    {t('Y Offset', '垂直起点')} ({Math.round(cropRect.y * 100)}%)
+                  </span>
                   <input
                     type="range"
                     min={0}
@@ -767,7 +915,9 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs text-jk-muted">Width ({Math.round(cropRect.w * 100)}%)</span>
+                  <span className="text-xs text-jk-muted">
+                    {t('Width', '宽度')} ({Math.round(cropRect.w * 100)}%)
+                  </span>
                   <input
                     type="range"
                     min={0.1}
@@ -779,7 +929,9 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs text-jk-muted">Height ({Math.round(cropRect.h * 100)}%)</span>
+                  <span className="text-xs text-jk-muted">
+                    {t('Height', '高度')} ({Math.round(cropRect.h * 100)}%)
+                  </span>
                   <input
                     type="range"
                     min={0.1}
@@ -798,7 +950,7 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                   onChange={(e) => setCropCircle(e.target.checked)}
                   className="rounded accent-jk-brand"
                 />
-                <span>Circle avatar crop (PNG transparency)</span>
+                <span>{t('Circle avatar crop (PNG transparency)', '圆形头像裁切（PNG 透明背景）')}</span>
               </label>
             </div>
           )}
@@ -806,12 +958,12 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
           {slug === 'photo-editor' && (
             <div className="space-y-3">
               {[
-                { label: 'Brightness', val: brightness, set: setBrightness, min: 30, max: 200, unit: '%' },
-                { label: 'Contrast', val: contrast, set: setContrast, min: 30, max: 200, unit: '%' },
-                { label: 'Saturation', val: saturate, set: setSaturate, min: 0, max: 250, unit: '%' },
-                { label: 'Grayscale', val: grayscale, set: setGrayscale, min: 0, max: 100, unit: '%' },
-                { label: 'Sepia', val: sepia, set: setSepia, min: 0, max: 100, unit: '%' },
-                { label: 'Blur', val: blurPx, set: setBlurPx, min: 0, max: 16, unit: 'px' },
+                { label: t('Brightness', '亮度'), val: brightness, set: setBrightness, min: 30, max: 200, unit: '%' },
+                { label: t('Contrast', '对比度'), val: contrast, set: setContrast, min: 30, max: 200, unit: '%' },
+                { label: t('Saturation', '饱和度'), val: saturate, set: setSaturate, min: 0, max: 250, unit: '%' },
+                { label: t('Grayscale', '灰度'), val: grayscale, set: setGrayscale, min: 0, max: 100, unit: '%' },
+                { label: t('Sepia', '复古棕褐'), val: sepia, set: setSepia, min: 0, max: 100, unit: '%' },
+                { label: t('Blur', '模糊'), val: blurPx, set: setBlurPx, min: 0, max: 16, unit: 'px' },
               ].map((ctrl) => (
                 <label key={ctrl.label} className="block space-y-1">
                   <div className="flex justify-between text-xs font-medium text-jk-secondary dark:text-jk-muted">
@@ -836,14 +988,24 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
         </div>
       }
       right={
-        results.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-jk-subtle dark:border-jk-control p-10 text-center text-sm text-jk-muted">
-            {busy
-              ? 'Processing locally...'
-              : 'Drop one or more images (or click "Use sample") to preview and download locally.'}
+        processError ? (
+          <div role="alert" className="rounded-xl border border-jk-danger bg-jk-danger-subtle p-4 text-xs font-medium text-jk-danger">
+            {processError}
+          </div>
+        ) : results.length === 0 ? (
+          <div
+            aria-busy={busy}
+            className="rounded-xl border border-dashed border-jk-subtle dark:border-jk-control p-10 text-center text-sm text-jk-muted flex flex-col items-center justify-center gap-2"
+          >
+            {busy && <Loader2 className="w-5 h-5 animate-spin text-jk-brand" />}
+            <span>
+              {busy
+                ? t('Processing locally...', '正在本地处理...')
+                : t('Drop one or more images (or click "Use sample") to preview and download locally.', '拖入一张或多张图片（或点击“加载示例”）即可在本地预览并下载。')}
+            </span>
           </div>
         ) : (
-          <div className="space-y-5">
+          <div className="relative space-y-5" aria-busy={busy}>
             {/* Before / After visual comparison for first item */}
             {slug === 'image-compress' && results[0] && (
               <div className="space-y-2">
@@ -853,7 +1015,7 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                 >
                   <img
                     src={results[0].outputUrl}
-                    alt="Compressed preview"
+                    alt={t('Compressed preview', '压缩后预览')}
                     referrerPolicy="no-referrer"
                     className="absolute inset-0 w-full h-full object-cover"
                   />
@@ -863,7 +1025,7 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                   >
                     <img
                       src={results[0].originalUrl}
-                      alt="Original preview"
+                      alt={t('Original preview', '原图预览')}
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />
@@ -873,11 +1035,19 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                     style={{ left: `${comparePos}%` }}
                   />
                   <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-black/75 text-white text-[11px] font-medium">
-                    Before ({formatBytes(results[0].originalSize)})
+                    {t('Before', '压缩前')} ({formatBytes(results[0].originalSize)})
                   </span>
                   <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-jk-brand/90 text-jk-on-brand text-[11px] font-medium">
-                    After ({formatBytes(results[0].outputSize)})
+                    {t('After', '压缩后')} ({formatBytes(results[0].outputSize)})
                   </span>
+                  {busy && (
+                    <div className="absolute inset-0 bg-jk-canvas/45 backdrop-blur-[1px] flex items-center justify-center">
+                      <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-jk-surface border border-jk-subtle shadow-sm text-xs font-medium text-jk-primary">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-jk-brand" />
+                        <span>{t('Updating preview...', '正在更新预览...')}</span>
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <input
                   type="range"
@@ -885,25 +1055,36 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                   max={100}
                   value={comparePos}
                   onChange={(e) => setComparePos(Number(e.target.value))}
-                  aria-label="Before and after comparison position"
+                  aria-label={t('Before and after comparison position', '前后对比滑块位置')}
                   className="w-full accent-jk-brand"
                 />
                 {format === 'keep' && files[0]?.type === 'image/png' && (
                   <p className="text-xs text-jk-muted">
-                    PNG keeps lossless quality. Switch Output format to WebP or JPEG for higher size savings.
+                    {t(
+                      'PNG keeps lossless quality. Switch Output format to WebP or JPEG for higher size savings.',
+                      'PNG 会保留无损画质。如需大幅减小体积，请将输出格式切换为 WebP 或 JPEG。'
+                    )}
                   </p>
                 )}
               </div>
             )}
 
             {slug !== 'image-compress' && results[0] && (
-              <div className="rounded-xl border border-jk-subtle dark:border-jk-control checkerboard-bg p-3 flex items-center justify-center max-h-72 overflow-hidden">
+              <div className="relative rounded-xl border border-jk-subtle dark:border-jk-control checkerboard-bg p-3 flex items-center justify-center max-h-72 overflow-hidden">
                 <img
                   src={results[0].outputUrl}
                   alt={results[0].name}
                   referrerPolicy="no-referrer"
                   className="max-h-64 object-contain rounded"
                 />
+                {busy && (
+                  <div className="absolute inset-0 bg-jk-canvas/45 backdrop-blur-[1px] flex items-center justify-center">
+                    <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-jk-surface border border-jk-subtle shadow-sm text-xs font-medium text-jk-primary">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-jk-brand" />
+                      <span>{t('Updating preview...', '正在更新预览...')}</span>
+                    </span>
+                  </div>
+                )}
               </div>
             )}
 
@@ -927,7 +1108,7 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-jk-subtle dark:border-jk-control hover:bg-jk-surface-subtle dark:hover:bg-jk-surface-subtle font-medium shrink-0"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Save</span>
+                      <span>{t('Save', '保存')}</span>
                     </button>
                   </div>
                 );

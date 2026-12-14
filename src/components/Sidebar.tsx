@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { CATEGORIES, getToolsByCategory, type Lang } from "../data/catalog";
-import { UI_COPY } from "../data/i18n";
+import { UI_COPY, tr } from "../data/i18n";
 import { CategoryIcon } from "./CategoryIcon";
 
 interface SidebarProps {
@@ -107,6 +107,14 @@ export function Sidebar({
     return match?.id ?? null;
   });
 
+  useEffect(() => {
+    if (!activeToolSlug) return;
+    const match = CATEGORIES.find((c) =>
+      getToolsByCategory(c.id).some((t) => t.slug === activeToolSlug),
+    );
+    if (match) setExpandedCat(match.id);
+  }, [activeToolSlug]);
+
   const handleNavClick = (fn: () => void) => {
     fn();
     onCloseMobile();
@@ -129,7 +137,7 @@ export function Sidebar({
           className={`flex items-center gap-2.5 text-jk-primary font-display font-bold text-lg tracking-tight whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jk-focus rounded-md px-1 ${
             collapsed ? 'lg:hidden' : ''
           }`}
-          aria-label="Jellyboo home"
+          aria-label={tr(lang, "Jellyboo home", "Jellyboo 首页")}
         >
           <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-jk-accent text-jk-on-accent shadow-xs shrink-0">
             <svg
@@ -152,7 +160,7 @@ export function Sidebar({
           type="button"
           onClick={onToggleCollapse}
           className="hidden lg:inline-flex items-center justify-center h-8 w-8 rounded-md text-jk-muted hover:text-jk-primary hover:bg-jk-surface-subtle dark:text-jk-muted dark:hover:text-jk-primary dark:hover:bg-jk-surface-subtle transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-jk-focus"
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-label={collapsed ? tr(lang, "Expand sidebar", "展开侧边栏") : tr(lang, "Collapse sidebar", "收起侧边栏")}
           aria-expanded={!collapsed}
         >
           {collapsed ? (
@@ -167,7 +175,7 @@ export function Sidebar({
           type="button"
           onClick={onCloseMobile}
           className="lg:hidden inline-flex items-center justify-center h-11 w-11 rounded-md text-jk-muted hover:text-jk-primary dark:text-jk-muted dark:hover:text-jk-primary"
-          aria-label="Close navigation"
+          aria-label={tr(lang, "Close navigation", "关闭导航")}
         >
           <X className="w-5 h-5" />
         </button>
@@ -197,7 +205,7 @@ export function Sidebar({
 
       {/* Primary Links & Categories */}
       <nav
-        aria-label="Tool categories"
+        aria-label={tr(lang, "Tool categories", "工具分类")}
         className="flex-1 overflow-y-auto px-2.5 pb-4 space-y-5"
       >
         <div className="space-y-0.5">
@@ -379,7 +387,7 @@ export function Sidebar({
     <>
       {/* Desktop persistent sidebar */}
       <aside
-        aria-label="Main navigation"
+        aria-label={tr(lang, "Main navigation", "主导航")}
         className={`hidden lg:block shrink-0 transition-[width] duration-200 ease-out ${
           collapsed ? "w-[68px]" : "w-[260px]"
         } sticky top-0 h-screen`}
@@ -412,7 +420,7 @@ export function Sidebar({
               transition={{ duration: 0.2, ease: "easeOut" }}
               role="dialog"
               aria-modal="true"
-              aria-label="Mobile navigation"
+              aria-label={tr(lang, "Mobile navigation", "移动端导航")}
             >
               <div className="absolute inset-y-0 left-0 h-full w-72 max-w-[85vw]">
                 {content}

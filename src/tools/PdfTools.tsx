@@ -5,6 +5,7 @@ import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import JSZip from 'jszip';
 import { ArrowDown, ArrowUp, Download, FileText, Trash2, X } from 'lucide-react';
 import type { Lang } from '../data/catalog';
+import { tr } from '../data/i18n';
 import { createSampleImageFile, createSamplePdfFile, downloadBlob } from '../utils/browserHelpers';
 import { formatBytes } from '../utils/fileDetect';
 import { FileDropBox, ToolFrame } from './ToolFrame';
@@ -16,7 +17,7 @@ interface PdfItem {
   pageCount: number;
 }
 
-function PdfFirstPageThumbnail({ file }: { file: File }) {
+function PdfFirstPageThumbnail({ file, lang }: { file: File; lang: Lang }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
 
@@ -76,8 +77,16 @@ function PdfFirstPageThumbnail({ file }: { file: File }) {
     <div
       className="relative flex h-20 w-16 shrink-0 items-center justify-center overflow-hidden rounded border border-jk-subtle bg-white shadow-xs dark:border-jk-control dark:bg-jk-surface-subtle"
       role="img"
-      aria-label={`First-page preview of ${file.name}${status === 'error' ? ' unavailable' : ''}`}
-      title={status === 'error' ? 'First-page preview unavailable' : 'First-page preview'}
+      aria-label={
+        lang === 'zh'
+          ? `${file.name} 首页预览${status === 'error' ? '不可用' : ''}`
+          : `First-page preview of ${file.name}${status === 'error' ? ' unavailable' : ''}`
+      }
+      title={
+        status === 'error'
+          ? tr(lang, 'First-page preview unavailable', '首页预览不可用')
+          : tr(lang, 'First-page preview', '首页预览')
+      }
     >
       <canvas ref={canvasRef} className={status === 'ready' ? 'block max-h-full max-w-full' : 'hidden'} />
       {status === 'loading' && <div className="h-full w-full animate-pulse bg-jk-surface-subtle" />}
@@ -120,12 +129,13 @@ export function PdfTools({
   lang: Lang;
   initialFile?: File | null;
 }) {
+  const t = (en: string, zh: string) => tr(lang, en, zh);
   const [pdfs, setPdfs] = useState<PdfItem[]>([]);
   const [images, setImages] = useState<File[]>([]);
   const [pageRange, setPageRange] = useState('1-2');
   const [rotateDeg, setRotateDeg] = useState<90 | 180 | 270>(90);
   const [pageSize, setPageSize] = useState<'a4' | 'letter'>('a4');
-  const [watermarkText, setWatermarkText] = useState('CONFIDENTIAL');
+  const [watermarkText, setWatermarkText] = useState(lang === 'zh' ? '机密文件' : 'CONFIDENTIAL');
   const [watermarkOpacity, setWatermarkOpacity] = useState(25);
   const [outputBlob, setOutputBlob] = useState<{ blob: Blob; name: string; pages: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -140,7 +150,11 @@ export function PdfTools({
         const doc = await PDFDocument.load(bytes);
         loaded.push({ file: f, pageCount: doc.getPageCount() });
       } catch {
-        setError(`Could not parse ${f.name}. Ensure it is an unencrypted PDF.`);
+        setError(
+          lang === 'zh'
+            ? `无法解析 ${f.name}，请确认它是未加密的有效 PDF 文件。`
+            : `Could not parse ${f.name}. Ensure it is an unencrypted PDF.`
+        );
       }
     }
     if (slug === 'pdf-merge') {
@@ -255,7 +269,11 @@ export function PdfTools({
         if (slug === 'pdf-split') {
           const indices = parsePageRange(pageRange, total);
           if (indices.length === 0) {
-            setError(`Enter valid page numbers between 1 and ${total}.`);
+            setError(
+              lang === 'zh'
+                ? `请输入 1 到 ${total} 之间的有效页码。`
+                : `Enter valid page numbers between 1 and ${total}.`
+            );
             setBusy(false);
             return;
           }
@@ -271,7 +289,7 @@ export function PdfTools({
           const toDelete = new Set(parsePageRange(pageRange, total));
           const keep = src.getPageIndices().filter((idx) => !toDelete.has(idx));
           if (keep.length === 0) {
-            setError('Cannot delete every page in the PDF.');
+            setError(t('Cannot delete every page in the PDF.', '不能删除 PDF 中的所有页面。'));
             setBusy(false);
             return;
           }
@@ -283,20 +301,52 @@ export function PdfTools({
           copied.forEach((p) => out.addPage(p));
         } else if (slug === 'pdf-watermark') {
           const copied = await out.copyPages(src, src.getPageIndices());
-          const font = await out.embedFont(StandardFonts.HelveticaBold);
-          copied.forEach((p) => {
-            const { width, height } = p.getSize();
-            p.drawText(watermarkText || 'CONFIDENTIAL', {
-              x: width * 0.2,
-              y: height * 0.45,
-              size: 42,
-              font,
-              color: rgb(0.15, 0.25, 0.45),
-              opacity: watermarkOpacity / 100,
-              rotate: degrees(35),
+          const stampText = watermarkText || 'CONFIDENTIAL';
+          const isAscii = /^[\x20-\x7E]*$/.test(stampText);
+          if (isAscii) {
+            const font = await out.embedFont(StandardFonts.HelveticaBold);
+            copied.forEach((p) => {
+              const { width, height } = p.getSize();
+              p.drawText(stampText, {
+                x: width * 0.2,
+                y: height * 0.45,
+                size: 42,
+                font,
+                color: rgb(0.15, 0.25, 0.45),
+                opacity: watermarkOpacity / 100,
+                rotate: degrees(35),
+              });
+              out.addPage(p);
             });
-            out.addPage(p);
-          });
+          } else {
+            const wmCanvas = document.createElement('canvas');
+            wmCanvas.width = 640;
+            wmCanvas.height = 220;
+            const wctx = wmCanvas.getContext('2d');
+            if (wctx) {
+              wctx.clearRect(0, 0, wmCanvas.width, wmCanvas.height);
+              wctx.font = 'bold 54px sans-serif';
+              wctx.fillStyle = `rgba(38, 64, 115, ${watermarkOpacity / 100})`;
+              wctx.textAlign = 'center';
+              wctx.textBaseline = 'middle';
+              wctx.fillText(stampText, wmCanvas.width / 2, wmCanvas.height / 2);
+            }
+            const wmBlob = await new Promise<Blob>((r) => wmCanvas.toBlob((b) => r(b!), 'image/png'));
+            const wmImage = await out.embedPng(await wmBlob.arrayBuffer());
+            copied.forEach((p) => {
+              const { width, height } = p.getSize();
+              const drawW = Math.min(width * 0.72, 420);
+              const drawH = (drawW * wmImage.height) / wmImage.width;
+              p.drawImage(wmImage, {
+                x: width * 0.2,
+                y: height * 0.42,
+                width: drawW,
+                height: drawH,
+                rotate: degrees(35),
+              });
+              out.addPage(p);
+            });
+          }
         }
 
         const saved = await out.save();
@@ -308,7 +358,9 @@ export function PdfTools({
         });
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'PDF processing failed');
+      setError(lang === 'zh'
+        ? t('PDF processing failed', 'PDF 处理失败')
+        : e instanceof Error ? e.message : t('PDF processing failed', 'PDF 处理失败'));
     } finally {
       setBusy(false);
     }
@@ -347,8 +399,8 @@ export function PdfTools({
   return (
     <ToolFrame
       lang={lang}
-      leftTitle="Input & Options"
-      rightTitle="PDF Output"
+      leftTitle={t('Input & Options', '输入文件与选项')}
+      rightTitle={t('PDF Output', 'PDF 输出')}
       onUseSample={handleUseSample}
       onReset={handleReset}
       rightActions={
@@ -359,7 +411,7 @@ export function PdfTools({
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-jk-brand text-jk-on-brand text-xs font-semibold hover:bg-jk-brand-hover transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Download PDF</span>
+            <span>{t('Download PDF', '下载 PDF')}</span>
           </button>
         )
       }
@@ -370,21 +422,23 @@ export function PdfTools({
               <FileDropBox
                 accept="image/*"
                 multiple
-                title="Add JPG, PNG, or WebP images"
-                subtitle="Combine multiple images into a single local PDF"
+                title={t('Add JPG, PNG, or WebP images', '添加 JPG、PNG 或 WebP 图片')}
+                subtitle={t('Combine multiple images into a single local PDF', '在本地将多张图片合成为单个 PDF')}
                 onFiles={(f) => setImages((prev) => [...prev, ...f])}
               />
               {images.length > 0 && (
                 <div className="space-y-2">
                   <label className="block space-y-1">
-                    <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">Page size</span>
+                    <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">
+                      {t('Page size', '页面尺寸')}
+                    </span>
                     <select
                       value={pageSize}
                       onChange={(e) => setPageSize(e.target.value as 'a4' | 'letter')}
                       className="w-full h-9 px-3 rounded-lg border border-jk-subtle dark:border-jk-control bg-jk-surface dark:bg-jk-surface-subtle text-sm"
                     >
                       <option value="a4">A4 (595 × 842 pt)</option>
-                      <option value="letter">US Letter (612 × 792 pt)</option>
+                      <option value="letter">{t('US Letter (612 × 792 pt)', '美式信纸 Letter (612 × 792 pt)')}</option>
                     </select>
                   </label>
                   <ul className="divide-y divide-jk-subtle border border-jk-subtle rounded-xl">
@@ -396,7 +450,7 @@ export function PdfTools({
                         <button
                           type="button"
                           onClick={() => setImages((prev) => prev.filter((_, idx) => idx !== i))}
-                          aria-label={`Remove ${img.name}`}
+                          aria-label={t(`Remove ${img.name}`, `移除 ${img.name}`)}
                           className="text-jk-muted hover:text-jk-danger p-1"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -412,8 +466,8 @@ export function PdfTools({
               <FileDropBox
                 accept=".pdf,application/pdf"
                 multiple={slug === 'pdf-merge'}
-                title={slug === 'pdf-merge' ? 'Add PDF files to merge' : 'Choose a PDF file'}
-                subtitle="Processed 100% locally via pdf-lib · zero uploads"
+                title={slug === 'pdf-merge' ? t('Add PDF files to merge', '添加要合并的 PDF 文件') : t('Choose a PDF file', '选择 PDF 文件')}
+                subtitle={t('Processed 100% locally via pdf-lib · zero uploads', '通过 pdf-lib 100% 本地处理 · 零上传')}
                 onFiles={addPdfFiles}
               />
 
@@ -421,11 +475,11 @@ export function PdfTools({
                 <ul className="divide-y divide-jk-subtle border border-jk-subtle rounded-xl">
                   {pdfs.map((p, idx) => (
                     <li key={`${p.file.name}-${idx}`} className="flex items-center justify-between gap-3 px-2.5 py-2.5 text-xs">
-                      <PdfFirstPageThumbnail file={p.file} />
+                      <PdfFirstPageThumbnail file={p.file} lang={lang} />
                       <div className="min-w-0 flex-1">
                         <p className="font-semibold truncate">{p.file.name}</p>
                         <p className="font-mono text-jk-muted">
-                          {p.pageCount} pages · {formatBytes(p.file.size)}
+                          {lang === 'zh' ? `${p.pageCount} 页` : `${p.pageCount} pages`} · {formatBytes(p.file.size)}
                         </p>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
@@ -435,7 +489,7 @@ export function PdfTools({
                             type="button"
                             onClick={() => movePdf(idx, -1)}
                             disabled={idx === 0}
-                            aria-label="Move up"
+                            aria-label={t('Move up', '上移')}
                             className="p-1 rounded hover:bg-jk-surface-subtle dark:hover:bg-jk-surface-subtle disabled:opacity-30"
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
@@ -444,7 +498,7 @@ export function PdfTools({
                             type="button"
                             onClick={() => movePdf(idx, 1)}
                             disabled={idx === pdfs.length - 1}
-                            aria-label="Move down"
+                            aria-label={t('Move down', '下移')}
                             className="p-1 rounded hover:bg-jk-surface-subtle dark:hover:bg-jk-surface-subtle disabled:opacity-30"
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
@@ -454,7 +508,7 @@ export function PdfTools({
                         <button
                           type="button"
                           onClick={() => setPdfs((prev) => prev.filter((_, i) => i !== idx))}
-                          aria-label={`Remove ${p.file.name}`}
+                          aria-label={t(`Remove ${p.file.name}`, `移除 ${p.file.name}`)}
                           className="p-1.5 rounded-md text-jk-danger hover:bg-jk-danger-subtle dark:hover:bg-jk-danger-subtle-hover/40"
                         >
                           <X className="w-4 h-4" />
@@ -470,7 +524,9 @@ export function PdfTools({
           {(slug === 'pdf-split' || slug === 'pdf-delete-pages') && (
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">
-                {slug === 'pdf-split' ? 'Pages to extract (e.g. 1-2, 4)' : 'Pages to remove (e.g. 2, 4)'}
+                {slug === 'pdf-split'
+                  ? t('Pages to extract (e.g. 1-2, 4)', '要提取的页码（如 1-2, 4）')
+                  : t('Pages to remove (e.g. 2, 4)', '要删除的页码（如 2, 4）')}
               </span>
               <input
                 type="text"
@@ -494,7 +550,7 @@ export function PdfTools({
                       : 'border-jk-subtle dark:border-jk-control'
                   }`}
                 >
-                  Rotate {deg}°
+                  {lang === 'zh' ? `旋转 ${deg}°` : `Rotate ${deg}°`}
                 </button>
               ))}
             </div>
@@ -503,7 +559,9 @@ export function PdfTools({
           {slug === 'pdf-watermark' && (
             <div className="space-y-3">
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">Watermark text</span>
+                <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">
+                  {t('Watermark text', '水印文字')}
+                </span>
                 <input
                   type="text"
                   value={watermarkText}
@@ -513,7 +571,7 @@ export function PdfTools({
               </label>
               <label className="block space-y-1">
                 <div className="flex justify-between text-xs text-jk-secondary dark:text-jk-muted">
-                  <span>Opacity</span>
+                  <span>{t('Opacity', '不透明度')}</span>
                   <span className="font-mono">{watermarkOpacity}%</span>
                 </div>
                 <input
@@ -529,7 +587,7 @@ export function PdfTools({
           )}
 
           {error && (
-            <p className="text-xs font-medium text-jk-danger bg-jk-danger-subtle px-3 py-2 rounded-lg">
+            <p role="alert" className="text-xs font-medium text-jk-danger bg-jk-danger-subtle px-3 py-2 rounded-lg">
               {error}
             </p>
           )}
@@ -541,7 +599,7 @@ export function PdfTools({
               disabled={busy || (slug === 'images-to-pdf' ? images.length === 0 : pdfs.length === 0)}
               className="h-10 px-4 rounded-xl bg-jk-brand hover:bg-jk-brand-hover disabled:opacity-40 text-jk-on-brand text-sm font-semibold transition-colors"
             >
-              {busy ? 'Building PDF...' : 'Generate PDF'}
+              {busy ? t('Building PDF...', '正在生成 PDF...') : t('Generate PDF', '生成 PDF')}
             </button>
 
             {slug === 'pdf-split' && pdfs.length > 0 && (
@@ -551,7 +609,7 @@ export function PdfTools({
                 disabled={busy}
                 className="h-10 px-4 rounded-xl border border-jk-subtle dark:border-jk-control text-sm font-medium hover:bg-jk-surface-subtle dark:hover:bg-jk-surface-subtle transition-colors"
               >
-                Split all pages into ZIP
+                {t('Split all pages into ZIP', '将全部页面拆分为 ZIP')}
               </button>
             )}
           </div>
@@ -560,31 +618,30 @@ export function PdfTools({
       right={
         outputBlob ? (
           <div className="space-y-4">
-            {outputBlob && (
-              <>
-                <div className="rounded-xl border border-jk-success bg-jk-success-subtle/60 dark:bg-jk-success-subtle p-5 space-y-2">
-                  <p className="text-xs font-semibold text-jk-success">
-                    PDF ready locally
-                  </p>
-                  <p className="text-base font-bold text-jk-primary">{outputBlob.name}</p>
-                  <p className="text-xs font-mono tabular-nums text-jk-secondary dark:text-jk-muted">
-                    {outputBlob.pages} pages · {formatBytes(outputBlob.blob.size)}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => downloadBlob(outputBlob.blob, outputBlob.name)}
-                  className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-jk-surface dark:bg-jk-brand text-jk-on-brand text-sm font-semibold hover:bg-jk-surface-subtle dark:hover:bg-jk-brand-hover transition-colors"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Save {outputBlob.name}</span>
-                </button>
-              </>
-            )}
+            <div className="rounded-xl border border-jk-success bg-jk-success-subtle/60 dark:bg-jk-success-subtle p-5 space-y-2">
+              <p className="text-xs font-semibold text-jk-success">
+                {t('PDF ready locally', 'PDF 已在本地就绪')}
+              </p>
+              <p className="text-base font-bold text-jk-primary">{outputBlob.name}</p>
+              <p className="text-xs font-mono tabular-nums text-jk-secondary dark:text-jk-muted">
+                {lang === 'zh' ? `${outputBlob.pages} 页` : `${outputBlob.pages} pages`} · {formatBytes(outputBlob.blob.size)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => downloadBlob(outputBlob.blob, outputBlob.name)}
+              className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-jk-brand hover:bg-jk-brand-hover text-jk-on-brand text-sm font-semibold transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              <span>{lang === 'zh' ? `保存 ${outputBlob.name}` : `Save ${outputBlob.name}`}</span>
+            </button>
           </div>
         ) : (
           <div className="rounded-xl border border-dashed border-jk-subtle dark:border-jk-control p-10 text-center text-sm text-jk-muted">
-            Load a PDF (or click "Use sample") and click Generate PDF to process locally in your browser.
+            {t(
+              'Load a PDF (or click "Use sample") and click Generate PDF to process locally in your browser.',
+              '请加载 PDF 文件（或点击“加载示例”），然后点击“生成 PDF”即可在浏览器本地完成处理。'
+            )}
           </div>
         )
       }
