@@ -175,9 +175,7 @@ export function TopBar({
           </div>
         ) : (
           <div className="flex items-center gap-2 text-sm text-jk-secondary dark:text-jk-muted min-w-0">
-            <span className="font-medium text-jk-primary whitespace-nowrap">{copy.dashboard}</span>
-            <span className="hidden sm:inline text-jk-muted dark:text-jk-secondary" aria-hidden="true">/</span>
-            <span className="hidden sm:inline text-jk-muted truncate">{copy.brandTag}</span>
+            <span className="font-medium text-jk-primary whitespace-nowrap">{copy.home}</span>
           </div>
         )}
           </motion.div>
