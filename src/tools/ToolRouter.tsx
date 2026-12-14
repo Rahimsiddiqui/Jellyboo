@@ -14,6 +14,9 @@ const FilesUtilSecurityMediaTools = lazy(() =>
 const ImageTools = lazy(() =>
   import('./ImageTools').then((module) => ({ default: module.ImageTools }))
 );
+const ImageUtilityTools = lazy(() =>
+  import('./ImageUtilityTools').then((module) => ({ default: module.ImageUtilityTools }))
+);
 const PdfTools = lazy(() =>
   import('./PdfTools').then((module) => ({ default: module.PdfTools }))
 );
@@ -32,6 +35,19 @@ export function ToolRouter({ tool, lang, initialFile, initialText }: ToolRouterP
   const renderTool = () => {
     switch (tool.category) {
       case 'images':
+        if (
+          [
+            'image-contact-sheet',
+            'image-watermark',
+            'image-split',
+            'image-combine',
+            'image-compare',
+            'favicon-generator',
+            'image-metadata',
+          ].includes(tool.slug)
+        ) {
+          return <ImageUtilityTools slug={tool.slug} lang={lang} initialFile={initialFile} />;
+        }
         return <ImageTools slug={tool.slug} lang={lang} initialFile={initialFile} />;
       case 'pdf':
         return <PdfTools slug={tool.slug} lang={lang} initialFile={initialFile} />;

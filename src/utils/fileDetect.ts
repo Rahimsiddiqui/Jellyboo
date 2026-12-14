@@ -119,7 +119,7 @@ export function detectFileKind(
       labelZh: '图片',
       extension: ext || 'png',
       mime: mime || 'image/png',
-      suggestedTools: ['image-compress', 'image-resize', 'image-convert', 'image-crop', 'photo-editor'],
+      suggestedTools: ['image-compress', 'image-resize', 'image-convert', 'image-crop', 'image-redact', 'image-watermark', 'image-metadata', 'photo-editor'],
     };
   }
 

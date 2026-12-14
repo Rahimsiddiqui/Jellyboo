@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import JSZip from 'jszip';
 import { Download, FlipHorizontal, FlipVertical, Loader2, Package, RotateCw, X } from 'lucide-react';
 import type { Lang } from '../data/catalog';
@@ -27,6 +27,13 @@ interface ProcessedImage {
   blob: Blob;
 }
 
+interface NormalizedRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 function loadImgFromFile(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
@@ -49,6 +56,7 @@ function canvasToBlob(canvas: HTMLCanvasElement, mime: string, quality: number):
 export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
   const t = (en: string, zh: string) => tr(lang, en, zh);
   const [files, setFiles] = useState<File[]>([]);
+  const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string | null>(null);
   const [results, setResults] = useState<ProcessedImage[]>([]);
   const [busy, setBusy] = useState(false);
   const [processError, setProcessError] = useState<string | null>(null);
@@ -113,6 +121,14 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
   const [sepia, setSepia] = useState(0);
   const [blurPx, setBlurPx] = useState(0);
 
+  // Image Redact
+  const [redactRegions, setRedactRegions] = useState<NormalizedRect[]>([]);
+  const [draftRedactRegion, setDraftRedactRegion] = useState<NormalizedRect | null>(null);
+  const [redactMode, setRedactMode] = useState<'pixelate' | 'solid'>('solid');
+  const [redactBlockSize, setRedactBlockSize] = useState(18);
+  const [redactColor, setRedactColor] = useState('#111827');
+  const redactStartRef = useRef<{ x: number; y: number } | null>(null);
+
   // Color Picker specific
   const pickerCanvasRef = useRef<HTMLCanvasElement>(null);
   const [pickedHex, setPickedHex] = useState('#2563EB');
@@ -127,9 +143,22 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
     }
   }, [initialFile]);
 
+  useEffect(() => {
+    if (slug !== 'image-redact' || !files[0]) {
+      setSourcePreviewUrl(null);
+      return;
+    }
+
+    const url = URL.createObjectURL(files[0]);
+    setSourcePreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [files, slug]);
+
   const handleUseSample = async () => {
     const sample = await createSampleImageFile();
     setFiles([sample]);
+    setRedactRegions([]);
+    setDraftRedactRegion(null);
   };
 
   const handleReset = () => {
@@ -150,6 +179,97 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
     setSepia(0);
     setBlurPx(0);
     setDominantColors([]);
+    setRedactRegions([]);
+    setDraftRedactRegion(null);
+    setRedactMode('solid');
+    setRedactBlockSize(18);
+    setRedactColor('#111827');
+  };
+
+  const getRedactPoint = (event: PointerEvent<SVGSVGElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)),
+      y: Math.max(0, Math.min(1, (event.clientY - bounds.top) / bounds.height)),
+    };
+  };
+
+  const commitRedactRegion = (region: NormalizedRect) => {
+    if (region.w >= 0.008 && region.h >= 0.008) {
+      setRedactRegions((current) => [...current, region]);
+    }
+    setDraftRedactRegion(null);
+  };
+
+  const handleRedactPointerDown = (event: PointerEvent<SVGSVGElement>) => {
+    if (event.button !== 0) return;
+    event.currentTarget.focus();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const point = getRedactPoint(event);
+    redactStartRef.current = point;
+    setDraftRedactRegion({ x: point.x, y: point.y, w: 0, h: 0 });
+  };
+
+  const handleRedactPointerMove = (event: PointerEvent<SVGSVGElement>) => {
+    const start = redactStartRef.current;
+    if (!start) return;
+    const point = getRedactPoint(event);
+    setDraftRedactRegion({
+      x: Math.min(start.x, point.x),
+      y: Math.min(start.y, point.y),
+      w: Math.abs(point.x - start.x),
+      h: Math.abs(point.y - start.y),
+    });
+  };
+
+  const handleRedactPointerUp = (event: PointerEvent<SVGSVGElement>) => {
+    const start = redactStartRef.current;
+    if (!start) return;
+    redactStartRef.current = null;
+    const point = getRedactPoint(event);
+    commitRedactRegion({
+      x: Math.min(start.x, point.x),
+      y: Math.min(start.y, point.y),
+      w: Math.abs(point.x - start.x),
+      h: Math.abs(point.y - start.y),
+    });
+  };
+
+  const handleRedactKeyDown = (event: KeyboardEvent<SVGSVGElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setDraftRedactRegion(null);
+      return;
+    }
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      if (draftRedactRegion) {
+        commitRedactRegion(draftRedactRegion);
+      } else {
+        setDraftRedactRegion({ x: 0.4, y: 0.4, w: 0.2, h: 0.2 });
+      }
+      return;
+    }
+    if (!event.key.startsWith('Arrow')) return;
+    event.preventDefault();
+    const step = event.shiftKey ? 0.02 : 0.005;
+    setDraftRedactRegion((current) => {
+      const rect = current
+        ? { ...current }
+        : { x: 0.4, y: 0.4, w: 0.2, h: 0.2 };
+      if (event.shiftKey) {
+        if (event.key === 'ArrowRight') rect.w = Math.min(1 - rect.x, rect.w + step);
+        if (event.key === 'ArrowDown') rect.h = Math.min(1 - rect.y, rect.h + step);
+        if (event.key === 'ArrowLeft') rect.w = Math.max(0.01, rect.w - step);
+        if (event.key === 'ArrowUp') rect.h = Math.max(0.01, rect.h - step);
+      } else {
+        if (event.key === 'ArrowRight') rect.x = Math.min(1 - rect.w, rect.x + step);
+        if (event.key === 'ArrowDown') rect.y = Math.min(1 - rect.h, rect.y + step);
+        if (event.key === 'ArrowLeft') rect.x = Math.max(0, rect.x - step);
+        if (event.key === 'ArrowUp') rect.y = Math.max(0, rect.y - step);
+      }
+      return { ...rect };
+    });
   };
 
   // Update original dimensions when first file changes
@@ -187,6 +307,13 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
       setBusy(false);
       return;
     }
+    if (slug === 'image-redact' && redactRegions.length === 0) {
+      setBusy(false);
+      setProcessError(null);
+      replaceActiveUrls([]);
+      setResults([]);
+      return;
+    }
     let cancelled = false;
     setBusy(true);
     setProcessError(null);
@@ -195,6 +322,7 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
       const nextResults: ProcessedImage[] = [];
       const createdUrls: string[] = [];
       let failedCount = 0;
+      let processingError: string | null = null;
 
       for (let idx = 0; idx < files.length; idx++) {
         const file = files[idx];
@@ -273,6 +401,39 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
             canvas.height = oh;
             ctx.filter = `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturate}%) grayscale(${grayscale}%) sepia(${sepia}%) blur(${blurPx}px)`;
             ctx.drawImage(img, 0, 0);
+          } else if (slug === 'image-redact') {
+            canvas.width = ow;
+            canvas.height = oh;
+            ctx.drawImage(img, 0, 0);
+            for (const region of redactRegions) {
+              const sx = Math.round(region.x * ow);
+              const sy = Math.round(region.y * oh);
+              const sw = Math.max(1, Math.round(region.w * ow));
+              const sh = Math.max(1, Math.round(region.h * oh));
+              if (redactMode === 'solid') {
+                ctx.fillStyle = redactColor;
+                ctx.fillRect(sx, sy, sw, sh);
+                continue;
+              }
+
+              const pixelCanvas = document.createElement('canvas');
+              const pixelWidth = Math.max(1, Math.ceil(sw / redactBlockSize));
+              const pixelHeight = Math.max(1, Math.ceil(sh / redactBlockSize));
+              pixelCanvas.width = pixelWidth;
+              pixelCanvas.height = pixelHeight;
+              const pixelCtx = pixelCanvas.getContext('2d');
+              if (!pixelCtx) {
+                processingError = t(
+                  'Pixelation is unavailable in this browser.',
+                  '当前浏览器无法执行像素化处理。'
+                );
+                throw new Error('Pixelation canvas is unavailable.');
+              }
+              pixelCtx.drawImage(img, sx, sy, sw, sh, 0, 0, pixelWidth, pixelHeight);
+              ctx.imageSmoothingEnabled = false;
+              ctx.drawImage(pixelCanvas, 0, 0, pixelWidth, pixelHeight, sx, sy, sw, sh);
+              ctx.imageSmoothingEnabled = true;
+            }
           }
 
           const keepOrigUrl = slug === 'image-compress' && idx === 0;
@@ -323,7 +484,7 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
           createdUrls.push(outputUrl);
 
           nextResults.push({
-            name: `${base}.${ext}`,
+            name: `${base}${slug === 'image-redact' ? '-redacted' : ''}.${ext}`,
             originalSize: file.size,
             outputSize: blob.size,
             width: outW,
@@ -349,7 +510,7 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
       setResults(nextResults);
       if (failedCount > 0 && nextResults.length === 0) {
         setProcessError(
-          tr(
+          processingError ?? tr(
             lang,
             'Could not decode the selected image file.',
             '无法解码所选图片文件，请确认格式有效。'
@@ -386,6 +547,10 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
     grayscale,
     sepia,
     blurPx,
+    redactRegions,
+    redactMode,
+    redactBlockSize,
+    redactColor,
     lang,
     replaceActiveUrls,
     revokeUrls,
@@ -594,7 +759,11 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
             multiple={slug === 'image-compress' || slug === 'image-resize' || slug === 'image-convert'}
             title={t('Choose image(s)', '选择图片')}
             subtitle={t('Drop JPG, PNG, or WebP here, or click Use sample above', '拖入 JPG、PNG 或 WebP 图片，或点击上方加载示例')}
-            onFiles={(f) => setFiles(f)}
+            onFiles={(f) => {
+              setFiles(f);
+              setRedactRegions([]);
+              setDraftRedactRegion(null);
+            }}
           />
 
           {files.length > 0 && (
@@ -620,6 +789,142 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {slug === 'image-redact' && (
+            <div className="space-y-4">
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium text-jk-secondary dark:text-jk-muted">
+                  {t('Redaction style', '遮挡方式')}
+                </span>
+                <select
+                  value={redactMode}
+                  onChange={(e) => setRedactMode(e.target.value as typeof redactMode)}
+                  className="w-full h-9 px-3 rounded-lg border border-jk-subtle dark:border-jk-control bg-jk-surface dark:bg-jk-surface-subtle text-sm text-jk-primary"
+                >
+                  <option value="solid">{t('Solid cover (recommended for privacy)', '纯色遮挡（更适合保护隐私）')}</option>
+                  <option value="pixelate">{t('Pixelate', '像素化')}</option>
+                </select>
+              </label>
+
+              {redactMode === 'solid' ? (
+                <label className="flex items-center justify-between gap-3 text-xs font-medium text-jk-secondary dark:text-jk-muted">
+                  <span>{t('Cover color', '遮挡颜色')}</span>
+                  <input
+                    type="color"
+                    value={redactColor}
+                    onChange={(e) => setRedactColor(e.target.value)}
+                    aria-label={t('Redaction cover color', '遮挡颜色')}
+                    className="h-9 w-14 rounded border border-jk-subtle dark:border-jk-control bg-jk-surface"
+                  />
+                </label>
+              ) : (
+                <label className="block space-y-1.5">
+                  <div className="flex justify-between text-xs font-medium text-jk-secondary dark:text-jk-muted">
+                    <span>{t('Pixel block size', '像素块大小')}</span>
+                    <span className="font-mono tabular-nums">{redactBlockSize}px</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={8}
+                    max={64}
+                    step={4}
+                    value={redactBlockSize}
+                    onChange={(e) => setRedactBlockSize(Number(e.target.value))}
+                    aria-label={t('Pixel block size', '像素块大小')}
+                    className="w-full accent-jk-brand"
+                  />
+                </label>
+              )}
+
+              <div className="space-y-2">
+                <p id="redact-selection-help" className="text-xs text-jk-muted leading-relaxed">
+                  {t(
+                    'Drag on the image to mark areas. Keyboard: press Enter to start a centered area, use arrow keys to move and Shift + arrows to resize, then Enter to apply. Press Escape to cancel.',
+                    '在图片上拖动以标记区域。键盘操作：按 Enter 创建居中区域，使用方向键移动、Shift + 方向键调整大小，再按 Enter 应用；按 Escape 取消。'
+                  )}
+                </p>
+                {sourcePreviewUrl && (
+                  <div className="rounded-xl border border-jk-subtle dark:border-jk-control bg-jk-surface-subtle/50 p-2 overflow-auto">
+                    <div className="relative inline-block max-w-full align-top">
+                      <img
+                        src={sourcePreviewUrl}
+                        alt={t('Image area selection preview', '图片区域选择预览')}
+                        draggable={false}
+                        className="block max-h-[420px] max-w-full select-none"
+                      />
+                      <svg
+                        viewBox="0 0 1000 1000"
+                        preserveAspectRatio="none"
+                        role="application"
+                        aria-label={t('Redaction area selector', '遮挡区域选择器')}
+                        aria-describedby="redact-selection-help"
+                        aria-keyshortcuts="Enter Escape ArrowUp ArrowDown ArrowLeft ArrowRight Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight"
+                        tabIndex={0}
+                        onPointerDown={handleRedactPointerDown}
+                        onPointerMove={handleRedactPointerMove}
+                        onPointerUp={handleRedactPointerUp}
+                        onPointerCancel={() => {
+                          redactStartRef.current = null;
+                          setDraftRedactRegion(null);
+                        }}
+                        onKeyDown={handleRedactKeyDown}
+                        className="absolute inset-0 h-full w-full touch-none cursor-crosshair rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-jk-focus"
+                      >
+                        {[...redactRegions, ...(draftRedactRegion ? [draftRedactRegion] : [])].map((region, index) => (
+                          <rect
+                            key={`${index}-${region.x}-${region.y}`}
+                            x={region.x * 1000}
+                            y={region.y * 1000}
+                            width={region.w * 1000}
+                            height={region.h * 1000}
+                            fill="#c2410c"
+                            fillOpacity={draftRedactRegion && index === redactRegions.length ? 0.18 : 0.28}
+                            stroke="#c2410c"
+                            strokeWidth="3"
+                            strokeDasharray={draftRedactRegion && index === redactRegions.length ? '10 6' : undefined}
+                            vectorEffect="non-scaling-stroke"
+                            pointerEvents="none"
+                          />
+                        ))}
+                      </svg>
+                    </div>
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span role="status" aria-live="polite" className="text-xs text-jk-muted">
+                    {t(`${redactRegions.length} areas marked`, `已标记 ${redactRegions.length} 个区域`)}
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setRedactRegions((current) => current.slice(0, -1))}
+                      disabled={redactRegions.length === 0}
+                      className="text-xs font-medium text-jk-muted hover:text-jk-primary disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      {t('Undo last', '撤销上一个')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRedactRegions([]);
+                        setDraftRedactRegion(null);
+                      }}
+                      disabled={redactRegions.length === 0 && !draftRedactRegion}
+                      className="text-xs font-medium text-jk-muted hover:text-jk-danger disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      {t('Clear areas', '清除标记')}
+                    </button>
+                  </div>
+                </div>
+                <p className="text-[11px] text-jk-muted leading-relaxed">
+                  {t(
+                    'Pixelation can leave details recognizable. Use a solid cover for sensitive information.',
+                    '像素化后仍可能辨认出细节。处理敏感信息时请使用纯色遮挡。'
+                  )}
+                </p>
+              </div>
             </div>
           )}
 
@@ -1001,7 +1306,11 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
             <span>
               {busy
                 ? t('Processing locally...', '正在本地处理...')
-                : t('Drop one or more images (or click "Use sample") to preview and download locally.', '拖入一张或多张图片（或点击“加载示例”）即可在本地预览并下载。')}
+                : slug === 'image-redact'
+                  ? files.length > 0
+                    ? t('Mark at least one area to preview and download the redacted image.', '请至少标记一个区域，以预览并下载处理后的图片。')
+                    : t('Choose or drop an image to begin redacting sensitive areas locally.', '选择或拖入图片，即可在本地遮挡敏感区域。')
+                  : t('Drop one or more images (or click "Use sample") to preview and download locally.', '拖入一张或多张图片（或点击“加载示例”）即可在本地预览并下载。')}
             </span>
           </div>
         ) : (

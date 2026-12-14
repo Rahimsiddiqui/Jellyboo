@@ -222,6 +222,95 @@ export const TOOLS: ToolMeta[] = [
       zh: '点击本地图片任意像素读取 HEX、RGB、HSL 色值并提取主色板。',
     },
   },
+  {
+    slug: 'image-redact',
+    category: 'images',
+    featured: true,
+    accepts: ['image/*'],
+    keywords: ['redact', 'censor', 'pixelate', 'privacy', 'mask', '打码', '遮挡', '隐私'],
+    title: { en: 'Image Redact', zh: '图片隐私遮挡' },
+    desc: {
+      en: 'Mark sensitive areas to cover or pixelate locally before sharing an image.',
+      zh: '标记图片中的敏感区域，在本地遮挡或像素化后再分享。',
+    },
+  },
+  {
+    slug: 'image-contact-sheet',
+    category: 'images',
+    accepts: ['image/*'],
+    keywords: ['contact sheet', 'thumbnail grid', 'proof sheet', 'grid', '缩略图', '联系表'],
+    title: { en: 'Contact Sheet Maker', zh: '图片联系表' },
+    desc: {
+      en: 'Arrange a batch of images into a labeled thumbnail grid and export one PNG.',
+      zh: '将多张图片排成带文件名的缩略图网格，并导出为 PNG。',
+    },
+  },
+  {
+    slug: 'image-watermark',
+    category: 'images',
+    accepts: ['image/*'],
+    keywords: ['watermark', 'stamp', 'copyright', 'batch', '水印', '版权'],
+    title: { en: 'Image Watermark', zh: '图片水印' },
+    desc: {
+      en: 'Stamp adjustable text watermarks on one or more images locally.',
+      zh: '在本地为一张或多张图片添加可调节的文字水印。',
+    },
+  },
+  {
+    slug: 'image-split',
+    category: 'images',
+    accepts: ['image/*'],
+    keywords: ['split', 'tiles', 'grid', 'instagram', '切图', '分割'],
+    title: { en: 'Image Splitter', zh: '图片网格切分' },
+    desc: {
+      en: 'Cut an image into evenly sized rows and columns and download the tiles as a ZIP.',
+      zh: '将图片均匀切分为多行多列，并打包下载所有图片块。',
+    },
+  },
+  {
+    slug: 'image-combine',
+    category: 'images',
+    accepts: ['image/*'],
+    keywords: ['combine', 'join', 'side by side', 'collage', '拼接', '合并'],
+    title: { en: 'Image Combiner', zh: '图片拼接' },
+    desc: {
+      en: 'Join images side-by-side or stacked with adjustable spacing and background.',
+      zh: '将多张图片横向或纵向拼接，并自定义间距与背景色。',
+    },
+  },
+  {
+    slug: 'image-compare',
+    category: 'images',
+    accepts: ['image/*'],
+    keywords: ['compare', 'difference', 'before after', '对比', '差异'],
+    title: { en: 'Image Compare', zh: '图片对比' },
+    desc: {
+      en: 'Compare two images with a reveal slider or a local difference view.',
+      zh: '通过滑动揭示或差异视图在本地对比两张图片。',
+    },
+  },
+  {
+    slug: 'favicon-generator',
+    category: 'images',
+    accepts: ['image/*'],
+    keywords: ['favicon', 'app icon', 'icon', 'website', '网站图标', '应用图标'],
+    title: { en: 'Favicon & App Icon Generator', zh: '网站与应用图标生成器' },
+    desc: {
+      en: 'Create a ZIP of common square PNG icon sizes from one image.',
+      zh: '从一张图片生成常用尺寸的方形 PNG 图标并打包下载。',
+    },
+  },
+  {
+    slug: 'image-metadata',
+    category: 'images',
+    accepts: ['image/*'],
+    keywords: ['metadata', 'exif', 'gps', 'camera', 'remove metadata', '元数据', '拍摄信息', '位置'],
+    title: { en: 'Image Metadata & Cleaner', zh: '图片元数据查看与清除' },
+    desc: {
+      en: 'Inspect dimensions and available JPEG EXIF details, then export a metadata-free PNG.',
+      zh: '查看图片尺寸与可读取的 JPEG EXIF 信息，并导出不含元数据的 PNG。',
+    },
+  },
 
   // 02 PDF
   {

@@ -1,12 +1,12 @@
 # Jellyboo
 
-Jellyboo is a local-first workspace of browser tools for working with images, PDFs, data, text, code, and media. It brings 71 utilities together in one responsive interface, with no account required.
+Jellyboo is a local-first workspace of browser tools for working with images, PDFs, data, text, code, and media. It brings 79 utilities together in one responsive interface, with no account required.
 
 **THIS IS A STUDENT PROJECT NOT ASSOCIATED WITH jellykit.org**
 
 ## Features
 
-- **Images:** compress, resize, convert, rotate, crop, edit, and sample colors.
+- **Images:** compress, resize, convert, rotate, crop, edit, sample colors, redact sensitive areas, build contact sheets, add watermarks, split and combine images, compare images, generate app icons, and inspect or remove metadata.
 - **PDF:** merge, split, rotate, reorder, watermark, and export pages.
 - **Data and developer tools:** convert and clean CSV, JSON, and YAML; format JSON; encode text; inspect JWTs; test regular expressions; compare text; and convert timestamps.
 - **Text and design:** clean and transform text, preview Markdown and SVG, create color palettes and CSS effects, and check contrast.
