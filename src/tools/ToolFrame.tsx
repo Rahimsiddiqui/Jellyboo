@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, Copy, RotateCcw, Sparkles, Upload } from 'lucide-react';
-import type { Lang } from '../data/catalog';
-import { UI_COPY, tr } from '../data/i18n';
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, Copy, RotateCcw, Sparkles, Upload } from "lucide-react";
+import type { Lang } from "../data/catalog";
+import { UI_COPY, tr } from "../data/i18n";
 
 function AnimatedHeight({ children }: { children: ReactNode }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -86,7 +86,7 @@ export function ToolFrame({
     <div className="max-w-[1380px] mx-auto px-4 sm:px-6 py-6 space-y-4">
       <div
         className={`grid grid-cols-1 ${
-          singleColumn ? '' : 'lg:grid-cols-2'
+          singleColumn ? "" : "lg:grid-cols-2"
         } gap-5 items-start`}
       >
         <AnimatedHeight>
@@ -129,15 +129,15 @@ export function ToolFrame({
               <h2 className="text-sm font-semibold text-jk-secondary dark:text-jk-muted">
                 {rightTitle}
               </h2>
-              <div className="flex flex-wrap items-center gap-2">{rightActions}</div>
+              <div className="flex flex-wrap items-center gap-2">
+                {rightActions}
+              </div>
             </div>
-            <div className="min-w-0 p-5 space-y-5 break-words overflow-x-hidden">{right}</div>
+            <div className="min-w-0 p-5 space-y-5 break-words overflow-x-hidden">
+              {right}
+            </div>
           </section>
         </AnimatedHeight>
-      </div>
-
-      <div className="no-print flex items-center justify-between text-xs text-jk-muted px-1">
-        <span>{copy.localNotice}</span>
       </div>
     </div>
   );
@@ -148,7 +148,7 @@ export function CopyButton({
   label,
   iconOnly = false,
   accessibleLabel,
-  lang = 'en',
+  lang = "en",
 }: {
   text: string;
   label?: string;
@@ -157,8 +157,8 @@ export function CopyButton({
   lang?: Lang;
 }) {
   const [copied, setCopied] = useState(false);
-  const [status, setStatus] = useState('');
-  const resolvedLabel = label ?? tr(lang, 'Copy', '复制');
+  const [status, setStatus] = useState("");
+  const resolvedLabel = label ?? tr(lang, "Copy", "复制");
 
   const handleCopy = async () => {
     if (!text) return;
@@ -166,9 +166,9 @@ export function CopyButton({
       await navigator.clipboard.writeText(text);
       setCopied(true);
       setStatus(
-        lang === 'zh'
+        lang === "zh"
           ? `已复制${accessibleLabel ?? resolvedLabel}`
-          : `${accessibleLabel ?? resolvedLabel} copied`
+          : `${accessibleLabel ?? resolvedLabel} copied`,
       );
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -176,9 +176,9 @@ export function CopyButton({
       setStatus(
         tr(
           lang,
-          'Copy failed. Select the text and copy it manually.',
-          '复制失败，请手动选中文本复制。'
-        )
+          "Copy failed. Select the text and copy it manually.",
+          "复制失败，请手动选中文本复制。",
+        ),
       );
     }
   };
@@ -189,13 +189,21 @@ export function CopyButton({
         type="button"
         onClick={handleCopy}
         disabled={!text}
-        aria-label={iconOnly ? accessibleLabel ?? resolvedLabel : undefined}
-        className={`inline-flex items-center gap-1.5 min-h-9 ${iconOnly ? 'w-9 justify-center px-0' : 'px-3'} py-1.5 rounded-lg border border-jk-subtle dark:border-jk-control bg-jk-surface text-xs font-medium text-jk-secondary dark:text-jk-muted hover:bg-jk-surface-subtle dark:hover:bg-jk-surface-subtle disabled:cursor-not-allowed disabled:opacity-40 transition-colors whitespace-nowrap`}
+        aria-label={iconOnly ? (accessibleLabel ?? resolvedLabel) : undefined}
+        className={`inline-flex items-center gap-1.5 min-h-9 ${iconOnly ? "w-9 justify-center px-0" : "px-3"} py-1.5 rounded-lg border border-jk-subtle dark:border-jk-control bg-jk-surface text-xs font-medium text-jk-secondary dark:text-jk-muted hover:bg-jk-surface-subtle dark:hover:bg-jk-surface-subtle disabled:cursor-not-allowed disabled:opacity-40 transition-colors whitespace-nowrap`}
       >
-        {copied ? <Check className="w-3.5 h-3.5 text-jk-success" /> : <Copy className="w-3.5 h-3.5" />}
-        {!iconOnly && <span>{copied ? tr(lang, 'Copied', '已复制') : resolvedLabel}</span>}
+        {copied ? (
+          <Check className="w-3.5 h-3.5 text-jk-success" />
+        ) : (
+          <Copy className="w-3.5 h-3.5" />
+        )}
+        {!iconOnly && (
+          <span>{copied ? tr(lang, "Copied", "已复制") : resolvedLabel}</span>
+        )}
       </button>
-      <span className="sr-only" role="status" aria-live="polite">{status}</span>
+      <span className="sr-only" role="status" aria-live="polite">
+        {status}
+      </span>
     </>
   );
 }
@@ -231,8 +239,8 @@ export function FileDropBox({
       }}
       className={`flex flex-col items-center justify-center text-center gap-2 p-6 rounded-xl border-2 border-dashed cursor-pointer transition-colors ${
         dragging
-          ? 'border-jk-brand bg-jk-brand-subtle'
-          : 'border-jk-subtle dark:border-jk-control bg-jk-surface-subtle/70 dark:bg-jk-surface-subtle/30 hover:border-jk-brand/70'
+          ? "border-jk-brand bg-jk-brand-subtle"
+          : "border-jk-subtle dark:border-jk-control bg-jk-surface-subtle/70 dark:bg-jk-surface-subtle/30 hover:border-jk-brand/70"
       }`}
     >
       <input
@@ -243,7 +251,7 @@ export function FileDropBox({
         onChange={(e) => {
           const list = Array.from(e.target.files ?? []);
           if (list.length > 0) onFiles(list);
-          e.target.value = '';
+          e.target.value = "";
         }}
       />
       <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-jk-surface border border-jk-subtle dark:border-jk-control text-jk-brand shadow-xs">

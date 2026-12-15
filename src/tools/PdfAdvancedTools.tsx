@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { PDFDocument } from "pdf-lib";
+import JSZip from "jszip";
 import {
   getDocument,
   GlobalWorkerOptions,
@@ -21,10 +22,12 @@ import { createSamplePdfFile, downloadBlob } from "../utils/browserHelpers";
 import { formatBytes } from "../utils/fileDetect";
 import {
   applyPdfAnnotations as applyAnnotations,
+  flattenPdfStructureTree,
   formatPdfPageText,
   numberPdfPages as addPageNumbers,
   reorderPdfPages as reorderPages,
   type PdfAnnotation,
+  type PdfStructureEntry,
 } from "../utils/pdfAdvanced";
 import { CopyButton, FileDropBox, ToolFrame } from "./ToolFrame";
 
@@ -36,7 +39,9 @@ type PdfFeatureSlug =
   | "pdf-page-numbers"
   | "pdf-compare"
   | "pdf-to-text"
-  | "pdf-inspector";
+  | "pdf-inspector"
+  | "pdf-attachments"
+  | "pdf-structure";
 
 interface PdfFeatureProps {
   slug: string;
@@ -57,6 +62,39 @@ interface PdfInfo {
   pages: Array<{ width: number; height: number; rotation: number }>;
 }
 
+interface PdfAttachment {
+  id: string;
+  filename: string;
+  safeName: string;
+  description: string;
+  content: Uint8Array;
+}
+
+interface StructurePage {
+  pageNumber: number;
+  entries: PdfStructureEntry[];
+}
+
+interface StructureReport {
+  pageCount: number;
+  scannedPageCount: number;
+  taggedPageCount: number;
+  elementCount: number;
+  roleCounts: Array<{ role: string; count: number }>;
+  pages: StructurePage[];
+  truncated: boolean;
+}
+
+function safeAttachmentName(filename: string): string {
+  const safeName = filename
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_")
+    .replace(/[. ]+$/g, "")
+    .trim();
+  return safeName && safeName !== "." && safeName !== ".."
+    ? safeName
+    : "attachment.bin";
+}
+
 const isPdfFeature = (slug: string): slug is PdfFeatureSlug =>
   [
     "pdf-organizer",
@@ -65,7 +103,14 @@ const isPdfFeature = (slug: string): slug is PdfFeatureSlug =>
     "pdf-compare",
     "pdf-to-text",
     "pdf-inspector",
+    "pdf-attachments",
+    "pdf-structure",
   ].includes(slug);
+
+const MAX_PDF_ATTACHMENTS = 250;
+const MAX_PDF_ATTACHMENT_BYTES = 100 * 1024 * 1024;
+const MAX_STRUCTURE_PAGES = 500;
+const MAX_STRUCTURE_ENTRIES = 2500;
 
 function localize(lang: Lang, en: string, zh: string): string {
   return tr(lang, en, zh);
@@ -679,6 +724,11 @@ export function PdfAdvancedTools({ slug, lang, initialFile }: PdfFeatureProps) {
   );
   const [extractedText, setExtractedText] = useState("");
   const [info, setInfo] = useState<PdfInfo | null>(null);
+  const [attachments, setAttachments] = useState<PdfAttachment[]>([]);
+  const [attachmentsInspected, setAttachmentsInspected] = useState(false);
+  const [structureReport, setStructureReport] = useState<StructureReport | null>(
+    null,
+  );
   const [output, setOutput] = useState<{
     blob: Blob;
     name: string;
@@ -712,6 +762,9 @@ export function PdfAdvancedTools({ slug, lang, initialFile }: PdfFeatureProps) {
     setCurrentPage(0);
     setInfo(null);
     setExtractedText("");
+    setAttachments([]);
+    setAttachmentsInspected(false);
+    setStructureReport(null);
     setOutput(null);
     setError(null);
     if (files.length === 0) return;
@@ -785,6 +838,9 @@ export function PdfAdvancedTools({ slug, lang, initialFile }: PdfFeatureProps) {
     setError(null);
     setExtractedText("");
     setInfo(null);
+    setAttachments([]);
+    setAttachmentsInspected(false);
+    setStructureReport(null);
     setAnnotations([]);
   };
 
@@ -896,6 +952,155 @@ export function PdfAdvancedTools({ slug, lang, initialFile }: PdfFeatureProps) {
     );
   };
 
+  const inspectAttachments = () =>
+    run(async () => {
+      const file = files[0];
+      if (!file) return;
+      setAttachments([]);
+      setAttachmentsInspected(false);
+      const task = getDocument({
+        data: new Uint8Array(await file.arrayBuffer()),
+      });
+      try {
+        const document = await task.promise;
+        const embeddedFiles = await document.getAttachments();
+        if ((embeddedFiles?.size ?? 0) > MAX_PDF_ATTACHMENTS) {
+          throw new Error(
+            t(
+              `This PDF contains more than ${MAX_PDF_ATTACHMENTS} embedded files, which exceeds the safe extraction limit.`,
+              `此 PDF 包含超过 ${MAX_PDF_ATTACHMENTS} 个内嵌文件，超出安全提取上限。`,
+            ),
+          );
+        }
+        const usedNames = new Set<string>();
+        const result: PdfAttachment[] = [];
+        let totalBytes = 0;
+        for (const [id, attachment] of embeddedFiles ?? []) {
+          const content =
+            attachment.content ?? (await document.getAttachmentContent(id));
+          if (content === null) {
+            throw new Error(
+              t(
+                `Could not read the embedded file "${attachment.filename}".`,
+                `无法读取内嵌文件“${attachment.filename}”。`,
+              ),
+            );
+          }
+          totalBytes += content.byteLength;
+          if (totalBytes > MAX_PDF_ATTACHMENT_BYTES) {
+            throw new Error(
+              t(
+                "The embedded files exceed the 100 MB extraction limit.",
+                "内嵌文件总大小超过 100 MB 提取上限。",
+              ),
+            );
+          }
+          const filename = attachment.filename || id;
+          const base = safeAttachmentName(filename);
+          const dot = base.lastIndexOf(".");
+          const stem = dot > 0 ? base.slice(0, dot) : base;
+          const extension = dot > 0 ? base.slice(dot) : "";
+          let safeName = base;
+          let suffix = 2;
+          while (usedNames.has(safeName.toLowerCase())) {
+            safeName = `${stem} (${suffix})${extension}`;
+            suffix++;
+          }
+          usedNames.add(safeName.toLowerCase());
+          result.push({
+            id,
+            filename,
+            safeName,
+            description: attachment.description || "",
+            content,
+          });
+        }
+        setAttachments(result);
+        setAttachmentsInspected(true);
+      } finally {
+        await task.destroy();
+      }
+    });
+
+  const downloadAttachmentsZip = () =>
+    run(async () => {
+      if (!attachments.length) return;
+      const zip = new JSZip();
+      attachments.forEach((attachment) =>
+        zip.file(attachment.safeName, attachment.content),
+      );
+      const blob = await zip.generateAsync({ type: "blob" });
+      const baseName =
+        files[0]?.name.replace(/\.pdf$/i, "") || "document";
+      downloadBlob(blob, `${baseName}-attachments.zip`);
+    });
+
+  const inspectStructure = () =>
+    run(async () => {
+      const file = files[0];
+      if (!file) return;
+      setStructureReport(null);
+      const task = getDocument({
+        data: new Uint8Array(await file.arrayBuffer()),
+      });
+      try {
+        const document = await task.promise;
+        const pages: StructurePage[] = [];
+        const roleCounts = new Map<string, number>();
+        let elementCount = 0;
+        let taggedPageCount = 0;
+        let scannedPageCount = 0;
+        const pageLimit = Math.min(document.numPages, MAX_STRUCTURE_PAGES);
+        let truncated = document.numPages > pageLimit;
+        for (
+          let pageNumber = 1;
+          pageNumber <= pageLimit;
+          pageNumber++
+        ) {
+          if (elementCount >= MAX_STRUCTURE_ENTRIES) {
+            truncated = true;
+            break;
+          }
+          const page = await document.getPage(pageNumber);
+          const tree = await page.getStructTree();
+          scannedPageCount = pageNumber;
+          if (!tree || tree.children.length === 0) {
+            page.cleanup();
+            continue;
+          }
+          taggedPageCount++;
+          const flattened = flattenPdfStructureTree(
+            tree,
+            MAX_STRUCTURE_ENTRIES - elementCount,
+          );
+          pages.push({ pageNumber, entries: flattened.entries });
+          for (const entry of flattened.entries) {
+            if (entry.kind !== "element" || entry.role === "Root") continue;
+            elementCount++;
+            roleCounts.set(entry.role, (roleCounts.get(entry.role) ?? 0) + 1);
+          }
+          page.cleanup();
+          if (flattened.truncated) {
+            truncated = true;
+            break;
+          }
+        }
+        setStructureReport({
+          pageCount: document.numPages,
+          scannedPageCount,
+          taggedPageCount,
+          elementCount,
+          roleCounts: [...roleCounts.entries()]
+            .map(([role, count]) => ({ role, count }))
+            .sort((a, b) => b.count - a.count || a.role.localeCompare(b.role)),
+          pages,
+          truncated,
+        });
+      } finally {
+        await task.destroy();
+      }
+    });
+
   const addAnnotation = (annotation: PdfAnnotation) => {
     setAnnotations((current) => [...current, annotation]);
     setOutput(null);
@@ -910,6 +1115,8 @@ export function PdfAdvancedTools({ slug, lang, initialFile }: PdfFeatureProps) {
     "pdf-compare": ["PDF Compare", "PDF 对比"],
     "pdf-to-text": ["PDF to Text", "PDF 转文本"],
     "pdf-inspector": ["PDF Inspector", "PDF 检查器"],
+    "pdf-attachments": ["PDF Attachments", "PDF 附件"],
+    "pdf-structure": ["PDF Structure Inspector", "PDF 结构检查器"],
   };
   const title = t(...titleMap[slug]);
   const readyForAction =
@@ -931,6 +1138,17 @@ export function PdfAdvancedTools({ slug, lang, initialFile }: PdfFeatureProps) {
             >
               {t("Processing locally…", "正在本地处理…")}
             </span>
+          )}
+          {slug === "pdf-attachments" && attachments.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void downloadAttachmentsZip()}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-jk-subtle px-3 py-1.5 text-xs font-semibold hover:bg-jk-surface-subtle disabled:opacity-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {t("Download all as ZIP", "全部打包下载")}
+            </button>
           )}
           {output && (
             <button
@@ -1278,6 +1496,30 @@ export function PdfAdvancedTools({ slug, lang, initialFile }: PdfFeatureProps) {
                 : t("Extract text", "提取文本")}
             </button>
           )}
+          {slug === "pdf-attachments" && (
+            <button
+              type="button"
+              onClick={() => void inspectAttachments()}
+              disabled={!readyForAction || busy}
+              className="h-10 rounded-xl bg-jk-brand px-4 text-sm font-semibold text-jk-on-brand hover:bg-jk-brand-hover disabled:opacity-40"
+            >
+              {busy
+                ? t("Reading attachments…", "正在读取附件…")
+                : t("List attachments", "列出附件")}
+            </button>
+          )}
+          {slug === "pdf-structure" && (
+            <button
+              type="button"
+              onClick={() => void inspectStructure()}
+              disabled={!readyForAction || busy}
+              className="h-10 rounded-xl bg-jk-brand px-4 text-sm font-semibold text-jk-on-brand hover:bg-jk-brand-hover disabled:opacity-40"
+            >
+              {busy
+                ? t("Inspecting structure…", "正在检查结构…")
+                : t("Inspect structure", "检查结构")}
+            </button>
+          )}
         </div>
       }
       right={
@@ -1398,6 +1640,88 @@ export function PdfAdvancedTools({ slug, lang, initialFile }: PdfFeatureProps) {
               text={t(
                 "Load a PDF to inspect its metadata and page dimensions.",
                 "加载 PDF 以检查元数据和页面尺寸。",
+              )}
+            />
+          )
+        ) : slug === "pdf-attachments" ? (
+          attachmentsInspected ? (
+            attachments.length > 0 ? (
+              <div className="space-y-3">
+                <p className="text-sm font-semibold text-jk-primary">
+                  {t(
+                    `${attachments.length} embedded file(s) found`,
+                    `找到 ${attachments.length} 个内嵌文件`,
+                  )}
+                </p>
+                <ul className="space-y-2">
+                  {attachments.map((attachment) => (
+                    <li
+                      key={attachment.id}
+                      className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-jk-subtle p-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-jk-primary">
+                          {attachment.filename}
+                        </p>
+                        <p className="text-xs text-jk-muted">
+                          {formatBytes(attachment.content.length)}
+                          {attachment.description
+                            ? ` · ${attachment.description}`
+                            : ""}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadBlob(
+                            new Blob([attachment.content.slice().buffer], {
+                              type: "application/octet-stream",
+                            }),
+                            attachment.safeName,
+                          )
+                        }
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-jk-subtle px-3 py-1.5 text-xs font-medium hover:bg-jk-surface-subtle"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        {t("Save", "保存")}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <p className="rounded-lg bg-jk-warning-subtle px-3 py-2 text-xs leading-relaxed text-jk-secondary dark:text-jk-muted">
+                  {t(
+                    "Embedded files may be unsafe. Only save or open attachments from PDFs you trust.",
+                    "内嵌文件可能不安全。请仅保存或打开来自可信 PDF 的附件。",
+                  )}
+                </p>
+              </div>
+            ) : (
+              <EmptyState
+                lang={lang}
+                text={t(
+                  "No embedded attachments were found in this PDF.",
+                  "此 PDF 中没有找到内嵌附件。",
+                )}
+              />
+            )
+          ) : (
+            <EmptyState
+              lang={lang}
+              text={t(
+                "Inspect the PDF to list embedded files.",
+                "检查 PDF 以列出其中的内嵌文件。",
+              )}
+            />
+          )
+        ) : slug === "pdf-structure" ? (
+          structureReport ? (
+            <StructureInfo report={structureReport} lang={lang} />
+          ) : (
+            <EmptyState
+              lang={lang}
+              text={t(
+                "Inspect the PDF to view its tagged structure tree.",
+                "检查 PDF 以查看其标记结构树。",
               )}
             />
           )
@@ -1524,6 +1848,143 @@ function InspectorInfo({
           </table>
         </div>
       </div>
+    </div>
+  );
+}
+
+function StructureInfo({
+  report,
+  lang,
+}: {
+  report: StructureReport;
+  lang: Lang;
+}) {
+  const topRoles = report.roleCounts.slice(0, 12);
+  const remainingRoles = report.roleCounts.length - topRoles.length;
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {[
+          [
+            localize(lang, "Pages scanned", "已检查页数"),
+            `${report.scannedPageCount} / ${report.pageCount}`,
+          ],
+          [
+            localize(lang, "Tagged pages", "含标签的页面"),
+            String(report.taggedPageCount),
+          ],
+          [
+            localize(lang, "Structure elements", "结构元素"),
+            String(report.elementCount),
+          ],
+        ].map(([label, value]) => (
+          <div
+            key={label}
+            className="rounded-lg border border-jk-subtle bg-jk-surface-subtle/50 p-3"
+          >
+            <p className="text-xs text-jk-muted">{label}</p>
+            <p className="mt-1 text-lg font-semibold tabular-nums text-jk-primary">
+              {value}
+            </p>
+          </div>
+        ))}
+      </div>
+      {report.taggedPageCount === 0 ? (
+        <p className="rounded-xl border border-jk-subtle bg-jk-surface-subtle/50 p-4 text-sm leading-relaxed text-jk-secondary dark:text-jk-muted">
+          {localize(
+            lang,
+            "No tagged structure was found. This is common in untagged PDFs; this tool reports existing tags and does not infer accessibility structure.",
+            "未发现标记结构。未标记 PDF 中很常见；此工具仅显示现有标签，不会推断无障碍结构。",
+          )}
+        </p>
+      ) : (
+        <>
+          <div className="space-y-2">
+            <h3 className="text-sm font-semibold text-jk-secondary dark:text-jk-muted">
+              {localize(lang, "Most common roles", "常见结构角色")}
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              {topRoles.map(({ role, count }) => (
+                <span
+                  key={role}
+                  className="rounded-md border border-jk-subtle px-2 py-1 text-xs text-jk-secondary dark:text-jk-muted"
+                >
+                  <code className="font-mono">{role}</code> · {count}
+                </span>
+              ))}
+              {remainingRoles > 0 && (
+                <span className="px-1 py-1 text-xs text-jk-muted">
+                  {localize(
+                    lang,
+                    `${remainingRoles} more role(s)`,
+                    `另有 ${remainingRoles} 种角色`,
+                  )}
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <h3 className="text-sm font-semibold text-jk-secondary dark:text-jk-muted">
+              {localize(lang, "Structure tree by page", "按页面查看结构树")}
+            </h3>
+            <div className="max-h-[520px] space-y-2 overflow-auto">
+              {report.pages.map((page, index) => (
+                <details
+                  key={page.pageNumber}
+                  open={index === 0}
+                  className="rounded-lg border border-jk-subtle"
+                >
+                  <summary className="cursor-pointer px-3 py-2 text-xs font-semibold text-jk-secondary dark:text-jk-muted">
+                    {localize(lang, "Page", "页面")} {page.pageNumber} ·{" "}
+                    {page.entries.filter((entry) => entry.kind === "element").length}{" "}
+                    {localize(lang, "elements", "个元素")}
+                  </summary>
+                  <ol className="space-y-1 border-t border-jk-subtle px-3 py-2">
+                    {page.entries.map((entry, entryIndex) => (
+                      <li
+                        key={`${entry.kind}-${entryIndex}`}
+                        className="min-w-0 border-l border-jk-subtle py-1 pl-2"
+                        style={{
+                          marginInlineStart: `${Math.min(entry.depth, 18) * 12}px`,
+                        }}
+                      >
+                        <code className="break-all text-xs font-semibold text-jk-primary">
+                          {entry.kind === "content"
+                            ? localize(lang, "Content reference", "内容引用")
+                            : entry.kind === "object"
+                              ? localize(lang, "Object reference", "对象引用")
+                              : entry.role}
+                        </code>
+                        {entry.details.length > 0 && (
+                          <span className="ml-2 break-words text-xs text-jk-muted">
+                            {entry.details.join(" · ")}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+      {report.truncated && (
+        <p role="status" className="text-xs text-jk-muted">
+          {localize(
+            lang,
+            "Inspection stopped at the display limit. The report may not include every page or element.",
+            "已达到显示上限，报告可能未包含所有页面或元素。",
+          )}
+        </p>
+      )}
+      <p className="text-xs leading-relaxed text-jk-muted">
+        {localize(
+          lang,
+          "This is a structural overview, not a PDF/UA or accessibility compliance check.",
+          "此处仅提供结构概览，不代表 PDF/UA 或无障碍合规性检查。",
+        )}
+      </p>
     </div>
   );
 }

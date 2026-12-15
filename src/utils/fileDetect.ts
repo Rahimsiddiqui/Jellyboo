@@ -131,6 +131,8 @@ export function detectFileKind(
       extension: 'pdf',
       mime: 'application/pdf',
       suggestedTools: [
+        'pdf-attachments',
+        'pdf-structure',
         'pdf-organizer',
         'pdf-to-text',
         'pdf-inspector',

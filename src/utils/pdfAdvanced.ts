@@ -1,5 +1,9 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import type { TextContent } from 'pdfjs-dist/types/src/display/api';
+import type {
+  StructTreeContent,
+  StructTreeNode,
+  TextContent,
+} from 'pdfjs-dist/types/src/display/api';
 
 export interface PdfAnnotation {
   page: number;
@@ -11,6 +15,55 @@ export interface PdfAnnotation {
   points?: Array<{ x: number; y: number }>;
   text?: string;
   color: string;
+}
+
+export interface PdfStructureEntry {
+  kind: 'element' | 'content' | 'object' | 'limit';
+  role: string;
+  depth: number;
+  details: string[];
+}
+
+export function flattenPdfStructureTree(root: StructTreeNode, maxEntries: number) {
+  const entries: PdfStructureEntry[] = [];
+  let truncated = false;
+  const visit = (item: StructTreeNode | StructTreeContent, depth: number) => {
+    if (entries.length >= maxEntries) {
+      truncated = true;
+      return;
+    }
+    if (depth > 18) {
+      entries.push({
+        kind: 'limit',
+        role: '…',
+        depth: 18,
+        details: ['Maximum nesting depth reached'],
+      });
+      truncated = true;
+      return;
+    }
+    if ('role' in item) {
+      const details: string[] = [];
+      if (item.summary) details.push(item.summary);
+      if (item.scope) details.push(`Scope: ${item.scope}`);
+      if (item.rowSpan) details.push(`Rows spanned: ${item.rowSpan}`);
+      if (item.colSpan) details.push(`Columns spanned: ${item.colSpan}`);
+      entries.push({ kind: 'element', role: item.role, depth, details });
+      for (const child of item.children) {
+        if (truncated) break;
+        visit(child, depth + 1);
+      }
+    } else {
+      entries.push({
+        kind: item.type === 'content' ? 'content' : 'object',
+        role: item.type === 'content' ? 'Content reference' : 'Object reference',
+        depth,
+        details: [],
+      });
+    }
+  };
+  visit(root, 0);
+  return { entries, truncated };
 }
 
 export function formatPdfPageText(items: TextContent['items'], pageLabel: string): string {

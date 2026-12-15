@@ -462,6 +462,28 @@ export const TOOLS: ToolMeta[] = [
       zh: '查看 PDF 元数据、版本、文件大小、页面尺寸、方向和旋转角度。',
     },
   },
+  {
+    slug: 'pdf-attachments',
+    category: 'pdf',
+    accepts: ['application/pdf'],
+    keywords: ['attachments', 'embedded files', 'extract files', 'pdf'],
+    title: { en: 'PDF Attachments', zh: 'PDF 附件' },
+    desc: {
+      en: 'List and save files embedded in a PDF, individually or together as a ZIP.',
+      zh: '列出并保存 PDF 中嵌入的文件，可单独下载或打包为 ZIP。',
+    },
+  },
+  {
+    slug: 'pdf-structure',
+    category: 'pdf',
+    accepts: ['application/pdf'],
+    keywords: ['structure', 'tags', 'tagged pdf', 'accessibility', 'pdf'],
+    title: { en: 'PDF Structure Inspector', zh: 'PDF 结构检查器' },
+    desc: {
+      en: 'Inspect the existing tagged structure tree and semantic roles by page.',
+      zh: '按页面检查 PDF 中现有的标记结构树和语义角色。',
+    },
+  },
 
   // 03 Data
   {

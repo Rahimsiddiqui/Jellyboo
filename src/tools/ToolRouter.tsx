@@ -54,7 +54,7 @@ export function ToolRouter({ tool, lang, initialFile, initialText }: ToolRouterP
         return <ImageTools slug={tool.slug} lang={lang} initialFile={initialFile} />;
       case 'pdf':
         if (
-          ['pdf-organizer', 'pdf-annotate', 'pdf-page-numbers', 'pdf-compare', 'pdf-to-text', 'pdf-inspector']
+          ['pdf-organizer', 'pdf-annotate', 'pdf-page-numbers', 'pdf-compare', 'pdf-to-text', 'pdf-inspector', 'pdf-attachments', 'pdf-structure']
             .includes(tool.slug)
         ) {
           return <PdfAdvancedTools slug={tool.slug} lang={lang} initialFile={initialFile} />;
