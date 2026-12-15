@@ -130,7 +130,19 @@ export function detectFileKind(
       labelZh: 'PDF 文档',
       extension: 'pdf',
       mime: 'application/pdf',
-      suggestedTools: ['pdf-merge', 'pdf-split', 'pdf-rotate', 'pdf-delete-pages', 'pdf-reverse'],
+      suggestedTools: [
+        'pdf-organizer',
+        'pdf-to-text',
+        'pdf-inspector',
+        'pdf-annotate',
+        'pdf-page-numbers',
+        'pdf-compare',
+        'pdf-merge',
+        'pdf-split',
+        'pdf-rotate',
+        'pdf-delete-pages',
+        'pdf-reverse',
+      ],
     };
   }
 

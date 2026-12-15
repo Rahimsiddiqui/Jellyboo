@@ -396,6 +396,72 @@ export const TOOLS: ToolMeta[] = [
       zh: '在本地为 PDF 每页添加自定义斜向文字水印。',
     },
   },
+  {
+    slug: 'pdf-organizer',
+    category: 'pdf',
+    accepts: ['application/pdf'],
+    keywords: ['organize', 'reorder', 'pages', 'thumbnail', 'drag', 'pdf'],
+    title: { en: 'PDF Reorder & Organizer', zh: 'PDF 页面排序与整理' },
+    desc: {
+      en: 'Reorder PDF pages visually with thumbnails, drag and drop, or keyboard-friendly controls.',
+      zh: '通过页面缩略图、拖放或键盘友好的控件直观调整 PDF 页面顺序。',
+    },
+  },
+  {
+    slug: 'pdf-annotate',
+    category: 'pdf',
+    accepts: ['application/pdf'],
+    keywords: ['annotate', 'highlight', 'notes', 'draw', 'signature', 'pdf'],
+    title: { en: 'PDF Annotate', zh: 'PDF 批注' },
+    desc: {
+      en: 'Add highlights, notes, freehand drawings, and handwritten signatures to PDF pages.',
+      zh: '为 PDF 页面添加高亮、便签、手绘和手写签名。',
+    },
+  },
+  {
+    slug: 'pdf-page-numbers',
+    category: 'pdf',
+    accepts: ['application/pdf'],
+    keywords: ['page numbers', 'numbering', 'pagination', 'pdf'],
+    title: { en: 'PDF Page Numbers', zh: 'PDF 页码' },
+    desc: {
+      en: 'Add page numbers with a starting number, format, size, and position.',
+      zh: '自定义起始页码、格式、字号和位置，为 PDF 添加页码。',
+    },
+  },
+  {
+    slug: 'pdf-compare',
+    category: 'pdf',
+    accepts: ['application/pdf'],
+    keywords: ['compare', 'difference', 'diff', 'revision', 'pdf'],
+    title: { en: 'PDF Compare', zh: 'PDF 对比' },
+    desc: {
+      en: 'Compare matching PDF pages side by side or highlight visual differences locally.',
+      zh: '在本地并排比较 PDF 页面或高亮显示视觉差异。',
+    },
+  },
+  {
+    slug: 'pdf-to-text',
+    category: 'pdf',
+    accepts: ['application/pdf'],
+    keywords: ['extract', 'text', 'copy', 'pdf to text', 'pdf'],
+    title: { en: 'PDF to Text', zh: 'PDF 转文本' },
+    desc: {
+      en: 'Extract selectable text from every PDF page and copy or save it as a text file.',
+      zh: '提取 PDF 所有页面中的可选择文本，并复制或保存为文本文件。',
+    },
+  },
+  {
+    slug: 'pdf-inspector',
+    category: 'pdf',
+    accepts: ['application/pdf'],
+    keywords: ['inspect', 'metadata', 'properties', 'page size', 'pdf'],
+    title: { en: 'PDF Inspector', zh: 'PDF 检查器' },
+    desc: {
+      en: 'Inspect PDF metadata, version, file size, page dimensions, orientation, and rotation.',
+      zh: '查看 PDF 元数据、版本、文件大小、页面尺寸、方向和旋转角度。',
+    },
+  },
 
   // 03 Data
   {

@@ -20,6 +20,9 @@ const ImageUtilityTools = lazy(() =>
 const PdfTools = lazy(() =>
   import('./PdfTools').then((module) => ({ default: module.PdfTools }))
 );
+const PdfAdvancedTools = lazy(() =>
+  import('./PdfAdvancedTools').then((module) => ({ default: module.PdfAdvancedTools }))
+);
 const TextDesignTools = lazy(() =>
   import('./TextDesignTools').then((module) => ({ default: module.TextDesignTools }))
 );
@@ -50,6 +53,12 @@ export function ToolRouter({ tool, lang, initialFile, initialText }: ToolRouterP
         }
         return <ImageTools slug={tool.slug} lang={lang} initialFile={initialFile} />;
       case 'pdf':
+        if (
+          ['pdf-organizer', 'pdf-annotate', 'pdf-page-numbers', 'pdf-compare', 'pdf-to-text', 'pdf-inspector']
+            .includes(tool.slug)
+        ) {
+          return <PdfAdvancedTools slug={tool.slug} lang={lang} initialFile={initialFile} />;
+        }
         return <PdfTools slug={tool.slug} lang={lang} initialFile={initialFile} />;
       case 'data':
       case 'developer':
