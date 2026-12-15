@@ -34,11 +34,16 @@ interface NormalizedRect {
   h: number;
 }
 
-function loadImgFromFile(file: File): Promise<HTMLImageElement> {
+interface LoadedImage {
+  image: HTMLImageElement;
+  url: string;
+}
+
+function loadImgFromFile(file: File): Promise<LoadedImage> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => resolve(img);
+    img.onload = () => resolve({ image: img, url });
     img.onerror = () => {
       URL.revokeObjectURL(url);
       reject(new Error(`Unable to decode ${file.name}`));
@@ -283,17 +288,17 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
     }
     let cancelled = false;
     loadImgFromFile(files[0])
-      .then((img) => {
-        if (cancelled) {
-          URL.revokeObjectURL(img.src);
-          return;
+      .then(({ image, url }) => {
+        try {
+          if (cancelled) return;
+          setOrigDims({ w: image.naturalWidth, h: image.naturalHeight });
+          if (slug === 'image-resize' && files.length === 1) {
+            setTargetWidth(image.naturalWidth);
+            setTargetHeight(image.naturalHeight);
+          }
+        } finally {
+          URL.revokeObjectURL(url);
         }
-        setOrigDims({ w: img.naturalWidth, h: img.naturalHeight });
-        if (slug === 'image-resize' && files.length === 1) {
-          setTargetWidth(img.naturalWidth);
-          setTargetHeight(img.naturalHeight);
-        }
-        URL.revokeObjectURL(img.src);
       })
       .catch(() => {});
     return () => {
@@ -329,8 +334,9 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
         if (cancelled) break;
         let origUrl = '';
         try {
-          const img = await loadImgFromFile(file);
-          origUrl = img.src;
+          const loadedImage = await loadImgFromFile(file);
+          const img = loadedImage.image;
+          origUrl = loadedImage.url;
           if (cancelled) {
             URL.revokeObjectURL(origUrl);
             break;
@@ -561,37 +567,34 @@ export function ImageTools({ slug, lang, initialFile }: ImageToolProps) {
     if (slug !== 'image-color-picker' || files.length === 0) return;
     let cancelled = false;
     loadImgFromFile(files[0])
-      .then((img) => {
-        if (cancelled || !pickerCanvasRef.current) {
-          URL.revokeObjectURL(img.src);
-          return;
+      .then(({ image, url }) => {
+        try {
+          if (cancelled || !pickerCanvasRef.current) return;
+          const canvas = pickerCanvasRef.current;
+          const maxW = 540;
+          const scale = Math.min(1, maxW / image.naturalWidth);
+          canvas.width = Math.round(image.naturalWidth * scale);
+          canvas.height = Math.round(image.naturalHeight * scale);
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+          ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+          const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+          const buckets = new Map<string, number>();
+          for (let i = 0; i < data.length; i += 4 * 16) {
+            const r = Math.round(data[i] / 32) * 32;
+            const g = Math.round(data[i + 1] / 32) * 32;
+            const b = Math.round(data[i + 2] / 32) * 32;
+            const hex = rgbToHex({ r, g, b });
+            buckets.set(hex, (buckets.get(hex) ?? 0) + 1);
+          }
+          const top = Array.from(buckets.entries())
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 6)
+            .map(([hex]) => hex);
+          setDominantColors(top);
+        } finally {
+          URL.revokeObjectURL(url);
         }
-        const canvas = pickerCanvasRef.current;
-        const maxW = 540;
-        const scale = Math.min(1, maxW / img.naturalWidth);
-        canvas.width = Math.round(img.naturalWidth * scale);
-        canvas.height = Math.round(img.naturalHeight * scale);
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          URL.revokeObjectURL(img.src);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-        const buckets = new Map<string, number>();
-        for (let i = 0; i < data.length; i += 4 * 16) {
-          const r = Math.round(data[i] / 32) * 32;
-          const g = Math.round(data[i + 1] / 32) * 32;
-          const b = Math.round(data[i + 2] / 32) * 32;
-          const hex = rgbToHex({ r, g, b });
-          buckets.set(hex, (buckets.get(hex) ?? 0) + 1);
-        }
-        const top = Array.from(buckets.entries())
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 6)
-          .map(([hex]) => hex);
-        setDominantColors(top);
-        URL.revokeObjectURL(img.src);
       })
       .catch(() => {});
     return () => {

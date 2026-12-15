@@ -32,17 +32,37 @@ export default defineConfig(() => {
               const entryPath = path.join(directory, entry.name);
               return entry.isDirectory() ? collectFiles(entryPath) : [entryPath];
             });
-          const precacheUrls = collectFiles(distDir)
+          const allFiles = collectFiles(distDir)
             .filter((file) => path.relative(distDir, file) !== 'sw.js')
+            .sort();
+          const indexPath = path.resolve(distDir, 'index.html');
+          const indexHtml = fs.readFileSync(indexPath, 'utf8');
+          const precacheFiles = new Set([indexPath]);
+          const resourceTags = indexHtml.match(/<(?:script|link)\b[^>]*>/gi) ?? [];
+          for (const tag of resourceTags) {
+            const resourceMatches = tag.matchAll(/\b(?:src|href)="([^"]+)"/gi);
+            for (const match of resourceMatches) {
+              const resourceUrl = new URL(match[1], 'https://jellyboo.local');
+              if (resourceUrl.origin !== 'https://jellyboo.local') continue;
+              const resourcePath = path.resolve(distDir, `.${decodeURIComponent(resourceUrl.pathname)}`);
+              const relativePath = path.relative(distDir, resourcePath);
+              if (!relativePath.startsWith('..') && fs.existsSync(resourcePath)) {
+                precacheFiles.add(resourcePath);
+              }
+            }
+          }
+          const precacheUrls = Array.from(precacheFiles)
+            .sort()
             .map((file) => `/${path.relative(distDir, file).split(path.sep).join('/')}`);
-          const buildId = createHash('sha256')
-            .update(JSON.stringify(precacheUrls))
-            .digest('hex')
-            .slice(0, 12);
           const serviceWorkerTemplate = fs.readFileSync(
             path.resolve(__dirname, 'public/sw.js'),
             'utf8',
           );
+          const buildHash = createHash('sha256');
+          for (const file of allFiles) {
+            buildHash.update(path.relative(distDir, file)).update(fs.readFileSync(file));
+          }
+          const buildId = buildHash.update(serviceWorkerTemplate).digest('hex').slice(0, 12);
           const serviceWorker = serviceWorkerTemplate
             .replace('__BUILD_ID__', buildId)
             .replace('__PRECACHE_URLS__', JSON.stringify(precacheUrls));
